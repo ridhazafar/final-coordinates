@@ -1221,6 +1221,17 @@
       return CoordinateSystem.toLabel(col, row) || "--";
     }
 
+    isCellBlocked(col, row) {
+      if (!CoordinateSystem.isValidCell(col, row)) return true;
+      const cellCenter = this.cellToWorld(col, row);
+      for (const obs of this.obstacles) {
+        if (Math.hypot(cellCenter.x - obs.x, cellCenter.y - obs.y) < obs.radius + 14) {
+          return true;
+        }
+      }
+      return false;
+    }
+
     loadLevel(index, keepPreview) {
       const data = LEVELS[clamp(index, 0, LEVELS.length - 1)];
       this.levelTime = 0;
@@ -1483,10 +1494,14 @@
           // Update facing angle smoothly toward requested direction
           p.angle = lerpAngle(p.angle, Math.atan2(step.dr, step.dc), 0.72);
 
-          // Prevent movement outside the 8x8 arena
+          // Prevent movement outside the 8x8 arena or into solid walls/obstacles
           if (nextCol < 0 || nextCol >= g.cols || nextRow < 0 || nextRow >= g.rows) {
             this.addShake(0.06, 2);
             this.addFloatingText(p.x, p.y - 26, "ARENA EDGE", "#38f2ff");
+          } else if (this.isCellBlocked(nextCol, nextRow)) {
+            this.audio.playHit();
+            this.addShake(0.06, 2.5);
+            this.addFloatingText(p.x, p.y - 26, "WALL BLOCKED", "#ffd166");
           } else {
             const dest = this.cellToWorld(nextCol, nextRow);
             const isDash = this.input.consumeDash() && p.dashCooldown <= 0;
