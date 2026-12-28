@@ -17,6 +17,7 @@
   const ARENA_MARGIN = 46;
   const MAX_DELTA = 0.05;
   const STORAGE_KEY_BEST = "final_coordinates_g0650_best_score";
+  const STORAGE_KEY_UNLOCK = "final_coordinates_g0650_unlocked_level";
 
   const GAME_STATES = Object.freeze({
     MENU: "MENU",
@@ -694,6 +695,24 @@
     }
   }
 
+  function readUnlockedLevel() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY_UNLOCK);
+      const parsed = Number.parseInt(raw || "1", 10);
+      return Number.isFinite(parsed) && parsed >= 1 ? Math.min(parsed, LEVELS.length) : 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  function writeUnlockedLevel(level) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY_UNLOCK, String(clamp(Math.floor(level), 1, LEVELS.length)));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   /* ------------------------------------------------------------------------
    * 7. Main Game Controller
    * ------------------------------------------------------------------------ */
@@ -718,6 +737,7 @@
 
       // Game progression data
       this.levelIndex = 0;
+      this.unlockedLevel = readUnlockedLevel();
       this.score = 0;
       this.bestScore = readBestScore();
       this.totalRunTime = 0;
@@ -823,9 +843,11 @@
 
         lcSectorNum: document.getElementById("lc-sector-num"),
         lcSubtitle: document.getElementById("lc-subtitle"),
+        lcCoord: document.getElementById("lc-coord"),
         lcTime: document.getElementById("lc-time"),
         lcBonus: document.getElementById("lc-bonus"),
         lcScore: document.getElementById("lc-score"),
+        btnNextLevel: document.getElementById("btn-next-level"),
 
         goSector: document.getElementById("go-sector"),
         goScore: document.getElementById("go-score"),
@@ -891,6 +913,7 @@
             this.audio.unlock();
             this.audio.playClick();
             const idx = Number.parseInt(card.getAttribute("data-level-index") || "0", 10);
+            if (idx + 1 > this.unlockedLevel) return;
             this.startLevel(Number.isFinite(idx) ? idx : 0);
           });
         });
@@ -1065,13 +1088,31 @@
 
       this.ui.menuBestScore.textContent = formatScore(this.bestScore);
 
+      if (this.ui.levelCards && this.ui.levelCards.length > 0) {
+        this.ui.levelCards.forEach((card) => {
+          const idx = Number.parseInt(card.getAttribute("data-level-index") || "0", 10);
+          const locked = idx + 1 > this.unlockedLevel;
+          card.classList.toggle("is-locked", locked);
+          card.disabled = locked;
+          card.setAttribute("aria-disabled", String(locked));
+        });
+      }
+
       if (current === GAME_STATES.LEVEL_COMPLETE) {
         const lvl = LEVELS[this.levelIndex];
+        const destCell = this.gate ? this.worldToCell(this.gate.x, this.gate.y) : null;
+        const destLabel = destCell ? this.cellLabel(destCell.col, destCell.row) : (lvl.destCoord || "--");
+        const nextNum = Math.min(lvl.id + 1, LEVELS.length);
+        const nextName = LEVELS[nextNum - 1] ? LEVELS[nextNum - 1].name : "Next Sector";
         this.ui.lcSectorNum.textContent = String(lvl.id).padStart(2, "0");
-        this.ui.lcSubtitle.textContent = `${lvl.name} (${lvl.code}) cleared. Extraction locked for next sector.`;
+        this.ui.lcSubtitle.textContent = `${lvl.name} (${lvl.code}) cleared! Level ${nextNum} (${nextName}) is now unlocked.`;
+        if (this.ui.lcCoord) this.ui.lcCoord.textContent = destLabel;
         this.ui.lcTime.textContent = formatTime(this.levelTime);
         this.ui.lcBonus.textContent = `+${this.lastTimeBonus}`;
         this.ui.lcScore.textContent = formatScore(this.score);
+        if (this.ui.btnNextLevel) {
+          this.ui.btnNextLevel.textContent = `START LEVEL ${nextNum}`;
+        }
       } else if (current === GAME_STATES.GAME_OVER) {
         this.ui.goSector.textContent = `${String(this.levelIndex + 1).padStart(2, "0")}/${String(LEVELS.length).padStart(2, "0")}`;
         this.ui.goScore.textContent = formatScore(this.score);
@@ -1654,6 +1695,10 @@
       const hullBonus = this.player.hull * 100;
       this.lastTimeBonus = timeBonus + hullBonus;
       this.score += this.lastTimeBonus;
+      if (lvl.id + 1 > this.unlockedLevel && lvl.id + 1 <= LEVELS.length) {
+        this.unlockedLevel = lvl.id + 1;
+        writeUnlockedLevel(this.unlockedLevel);
+      }
       this.updateBestScore();
       this.spawnBurst(this.gate.x, this.gate.y, "#ffd166", 42, 320);
 

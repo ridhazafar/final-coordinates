@@ -867,6 +867,24 @@ body {
   margin-bottom: 24px;
 }
 
+.stats-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.level-card:disabled,
+.level-card.is-locked {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+  border-color: rgba(140, 183, 184, 0.22);
+}
+
+.level-card.is-locked:hover {
+  transform: none;
+  box-shadow: none;
+  border-color: rgba(140, 183, 184, 0.22);
+}
+
 .meta-item,
 .stat-box {
   padding: 12px 10px;
