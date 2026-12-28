@@ -166,6 +166,104 @@
   });
 
   /* ------------------------------------------------------------------------
+   * 1c. Final Coordinate Deduction System (Consistency & Uniqueness Engine)
+   * ------------------------------------------------------------------------ */
+  const CoordinateDeduction = Object.freeze({
+    allCells() {
+      const cells = [];
+      for (let r = 0; r < GRID_ROWS; r += 1) {
+        for (let c = 0; c < GRID_COLS; c += 1) {
+          cells.push({ col: c, row: r, label: CoordinateSystem.toLabel(c, r) });
+        }
+      }
+      return cells;
+    },
+
+    buildConstraintClue(clue, clueIndex, destCell) {
+      const delta = CoordinateSystem.diff({ col: clue.col, row: clue.row }, destCell);
+      if (!delta) {
+        return {
+          hintText: clue.log,
+          test: () => true,
+        };
+      }
+
+      const mode = clueIndex % 5;
+      if (mode === 0) {
+        const targetDist = delta.manhattan;
+        return {
+          type: "manhattan",
+          hintText: `Destination is ${targetDist} steps (Manhattan) from ${clue.cellLabel}.`,
+          test: (c, r) => CoordinateSystem.distance({ col: clue.col, row: clue.row }, { col: c, row: r }) === targetDist,
+        };
+      }
+
+      if (mode === 1) {
+        const colLetter = COLUMN_LETTERS[destCell.col];
+        return {
+          type: "column_exact",
+          hintText: `Signal aligned near column ${colLetter} (dest column confirmed).`,
+          test: (c) => c === destCell.col,
+        };
+      }
+
+      if (mode === 2) {
+        const rowNum = destCell.row + 1;
+        return {
+          type: "row_exact",
+          hintText: `Signal resonates along row ${rowNum} (dest row confirmed).`,
+          test: (_c, r) => r === destCell.row,
+        };
+      }
+
+      if (mode === 3) {
+        const targetCheb = delta.chebyshev;
+        return {
+          type: "chebyshev",
+          hintText: `Radial offset from ${clue.cellLabel} is ${targetCheb} (Chebyshev).`,
+          test: (c, r) => Math.max(Math.abs(c - clue.col), Math.abs(r - clue.row)) === targetCheb,
+        };
+      }
+
+      const dir = delta.direction;
+      return {
+        type: "direction",
+        hintText: `From ${clue.cellLabel}, trace bearing ${dir} toward the airlock.`,
+        test: (c, r) => {
+          const d = CoordinateSystem.diff({ col: clue.col, row: clue.row }, { col: c, row: r });
+          return d !== null && d.direction === dir;
+        },
+      };
+    },
+
+    evaluate(clues) {
+      const list = Array.isArray(clues) ? clues : [];
+      const candidates = CoordinateDeduction.allCells().filter((cell) =>
+        list.every((clue) => typeof clue.test !== "function" || clue.test(cell.col, cell.row))
+      );
+      const count = candidates.length;
+      const isConsistent = count > 0;
+      const isUnique = count === 1;
+      return {
+        candidates,
+        candidateCount: count,
+        isConsistent,
+        isUnique,
+        deduced: isUnique ? candidates[0] : null,
+      };
+    },
+
+    validateConsistency(clues) {
+      const result = CoordinateDeduction.evaluate(clues);
+      return {
+        consistent: result.isConsistent,
+        unique: result.isUnique,
+        remainingCount: result.candidateCount,
+      };
+    },
+  });
+
+  /* ------------------------------------------------------------------------
    * 2. Facility Wing Definitions (Accident Coordinate Research Facility)
    * ------------------------------------------------------------------------ */
   const LEVELS = Object.freeze([
@@ -696,6 +794,7 @@
         cluesPanel: document.getElementById("clues-panel"),
         cluesPanelCount: document.getElementById("clues-panel-count"),
         cluesPanelList: document.getElementById("clues-panel-list"),
+        cluesDeductionStatus: document.getElementById("clues-deduction-status"),
         btnMute: document.getElementById("btn-mute"),
         muteLabel: document.getElementById("mute-label"),
         btnPause: document.getElementById("btn-pause"),
@@ -1143,6 +1242,14 @@
         pulse: 0,
       };
 
+      const destCell = this.worldToCell(this.gate.x, this.gate.y);
+      this.beacons.forEach((b, i) => {
+        const constraint = CoordinateDeduction.buildConstraintClue(b, i, destCell);
+        b.constraintType = constraint.type || "log";
+        b.hintText = constraint.hintText;
+        b.test = constraint.test;
+      });
+
       this.renderCluesPanel();
       this.updateHUD();
     }
@@ -1556,12 +1663,7 @@
     }
 
     getDestinationIntel(clue) {
-      if (!this.gate) return clue.log;
-      const destCell = this.worldToCell(this.gate.x, this.gate.y);
-      const destLabel = this.cellLabel(destCell.col, destCell.row);
-      const delta = CoordinateSystem.diff({ col: clue.col, row: clue.row }, destCell);
-      if (!delta) return `${clue.log} Target: ${destLabel}.`;
-      return `${clue.log} Airlock is ${delta.manhattan} cells ${delta.direction} (${destLabel}).`;
+      return clue.hintText || clue.log;
     }
 
     renderCluesPanel() {
@@ -1569,6 +1671,25 @@
       const total = this.beacons.length;
       const collected = this.beacons.filter((b) => b.collected);
       this.ui.cluesPanelCount.textContent = `${collected.length}/${total}`;
+
+      if (this.ui.cluesDeductionStatus) {
+        const statusEl = this.ui.cluesDeductionStatus;
+        statusEl.classList.remove("status-unique", "status-error");
+        if (collected.length === 0) {
+          statusEl.textContent = "AWAITING CLUES";
+        } else {
+          const check = CoordinateDeduction.evaluate(collected);
+          if (!check.isConsistent) {
+            statusEl.textContent = "INCONSISTENT CLUES";
+            statusEl.classList.add("status-error");
+          } else if (check.isUnique) {
+            statusEl.textContent = "UNIQUE DESTINATION LOCKED";
+            statusEl.classList.add("status-unique");
+          } else {
+            statusEl.textContent = `CONSISTENT · ${check.candidateCount} CELLS POSSIBLE`;
+          }
+        }
+      }
 
       if (collected.length === 0) {
         this.ui.cluesPanelList.innerHTML =
@@ -1584,7 +1705,7 @@
                 <span>${b.code}</span>
                 <span class="clue-item-cell">${b.cellLabel}</span>
               </div>
-              <div class="clue-item-text">${b.intel || b.log}</div>
+              <div class="clue-item-text">${b.intel || b.hintText || b.log}</div>
             </div>
           `
         )
@@ -2619,6 +2740,7 @@
    * ------------------------------------------------------------------------ */
   window.addEventListener("DOMContentLoaded", () => {
     window.FinalCoordinatesGrid = CoordinateSystem;
+    window.FinalCoordinatesDeduction = CoordinateDeduction;
     window.FinalCoordinatesApp = new FinalCoordinatesGame();
   });
 })();
