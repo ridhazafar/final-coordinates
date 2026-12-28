@@ -1699,11 +1699,12 @@
       const p = this.player;
       p.hull -= 1;
       p.invulnTimer = 1.45;
+      this.score = Math.max(0, this.score - 50);
       this.audio.playHit();
       this.addShake(0.28, 10);
       this.spawnRing(p.x, p.y, "#ff5d73", 12, 88, 0.42, 3.5);
       this.spawnBurst(p.x, p.y, "#ff5d73", 28, 280);
-      this.addFloatingText(p.x, p.y - 28, "HULL HIT!", "#ff5d73");
+      this.addFloatingText(p.x, p.y - 28, "HULL HIT! -50", "#ff5d73");
 
       // Knockback impulse away from hazard source
       const dx = p.x - srcX;
@@ -1877,10 +1878,11 @@
         this.completeCurrentLevel();
       } else {
         this.audio.playHit();
+        this.score = Math.max(0, this.score - 75);
         this.addShake(0.22, 7);
         this.spawnRing(pos.x, pos.y, "#ff5d73", 12, 78, 0.45, 3);
         this.spawnBurst(pos.x, pos.y, "#ff5d73", 18, 180);
-        this.addFloatingText(pos.x, pos.y - 24, `INCORRECT: ${target.label}`, "#ff5d73");
+        this.addFloatingText(pos.x, pos.y - 24, `WRONG ${target.label} -75`, "#ff5d73");
         this.showClueToast("RETRY", `${target.label} is not the destination. Check your clues and try again.`);
         this.selectedCell = null;
         this.ui.selectionBar.classList.add("hidden");
