@@ -882,7 +882,7 @@
       click("btn-next-level", () => this.startNextLevel());
       click("btn-lc-menu", () => this.goToMenu());
       click("btn-retry-level", () => this.retryCurrentLevel());
-      click("btn-restart-all", () => this.startNewGame());
+      click("btn-go-menu", () => this.goToMenu());
       click("btn-play-again", () => this.startNewGame());
       click("btn-vic-menu", () => this.goToMenu());
       click("btn-resume", () => this.setPaused(false));
