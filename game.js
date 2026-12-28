@@ -427,6 +427,8 @@
     constructor() {
       this.ctx = null;
       this.muted = false;
+      this.musicTimer = null;
+      this.musicStep = 0;
     }
 
     unlock() {
@@ -434,16 +436,45 @@
         if (this.ctx.state === "suspended") {
           this.ctx.resume().catch(() => {});
         }
+        if (!this.muted) this.startMusic();
         return;
       }
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       if (AudioContextClass) {
         this.ctx = new AudioContextClass();
+        if (!this.muted) this.startMusic();
+      }
+    }
+
+    startMusic() {
+      if (this.musicTimer || !this.ctx || this.muted) return;
+      // Subtle ambient research-facility chord arpeggio (D minor / F / C / A minor)
+      const notes = [146.83, 220.0, 261.63, 220.0, 174.61, 220.0, 293.66, 261.63];
+      this.musicTimer = window.setInterval(() => {
+        if (this.muted || !this.ctx || this.ctx.state !== "running") return;
+        const freq = notes[this.musicStep % notes.length];
+        this.tone(freq, 0.9, "sine", 0.022, freq * 0.995);
+        if (this.musicStep % 4 === 0) {
+          this.tone(freq * 0.5, 1.8, "triangle", 0.024, freq * 0.5);
+        }
+        this.musicStep += 1;
+      }, 850);
+    }
+
+    stopMusic() {
+      if (this.musicTimer) {
+        window.clearInterval(this.musicTimer);
+        this.musicTimer = null;
       }
     }
 
     toggleMute() {
       this.muted = !this.muted;
+      if (this.muted) {
+        this.stopMusic();
+      } else {
+        this.startMusic();
+      }
       return this.muted;
     }
 
