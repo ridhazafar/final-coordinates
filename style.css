@@ -258,6 +258,68 @@ body {
 }
 
 /* Separate Collected Clues Panel */
+/* Interactive Tutorial Banner */
+.tutorial-banner {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(640px, calc(100vw - 32px));
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(6, 26, 36, 0.92), rgba(7, 38, 30, 0.9));
+  border: 1px solid rgba(56, 242, 255, 0.45);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 18px rgba(56, 242, 255, 0.14);
+  backdrop-filter: blur(8px);
+  z-index: 15;
+  animation: toastSlide 220ms ease-out;
+}
+
+.tutorial-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tutorial-step-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #031518;
+  background: var(--accent-cyan);
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.tutorial-step-text {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-main);
+}
+
+.tutorial-skip-btn {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(140, 183, 184, 0.3);
+  border-radius: 999px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+
+.tutorial-skip-btn:hover {
+  color: var(--text-main);
+  border-color: var(--accent-cyan);
+}
+
 .clues-panel {
   position: absolute;
   left: 16px;

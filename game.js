@@ -745,6 +745,8 @@
       this.floatingTexts = [];
       this.toastTimer = 0;
       this.selectedCell = null;
+      this.tutorialDismissed = false;
+      this.tutorialHasMoved = false;
       this.menuPingTimer = 0.2;
       this.menuPings = [];
       this.stars = this.createStarfield(110);
@@ -796,6 +798,10 @@
         selectionCell: document.getElementById("selection-cell"),
         btnConfirmDest: document.getElementById("btn-confirm-dest"),
         btnCancelDest: document.getElementById("btn-cancel-dest"),
+        tutorialBanner: document.getElementById("tutorial-banner"),
+        tutorialStepTag: document.getElementById("tutorial-step-tag"),
+        tutorialStepText: document.getElementById("tutorial-step-text"),
+        btnSkipTutorial: document.getElementById("btn-skip-tutorial"),
         btnMute: document.getElementById("btn-mute"),
         muteLabel: document.getElementById("mute-label"),
         btnPause: document.getElementById("btn-pause"),
@@ -854,6 +860,10 @@
       click("btn-pause-menu", () => this.goToMenu());
       click("btn-confirm-dest", () => this.confirmSelectedDestination());
       click("btn-cancel-dest", () => this.cancelSelectedDestination());
+      click("btn-skip-tutorial", () => {
+        this.tutorialDismissed = true;
+        this.updateTutorial();
+      });
 
       this.canvas.addEventListener("click", (e) => {
         if (!this.state.is(GAME_STATES.PLAYING) || this.isPaused) return;
@@ -1174,6 +1184,8 @@
       this.floatingTexts = [];
       this.toastTimer = 0;
       this.selectedCell = null;
+      this.tutorialDismissed = false;
+      this.tutorialHasMoved = false;
       if (this.ui && this.ui.clueToast) {
         this.ui.clueToast.classList.add("hidden");
       }
@@ -1282,6 +1294,7 @@
       });
 
       this.renderCluesPanel();
+      this.updateTutorial();
       this.updateHUD();
     }
 
@@ -1370,6 +1383,7 @@
       }
       this.updatePlayer(dt);
       this.checkCollisions();
+      this.updateTutorial();
       this.updateHUD();
     }
 
@@ -1521,6 +1535,7 @@
           p.vx = 0;
           p.vy = 0;
           p.isMoving = false;
+          this.tutorialHasMoved = true;
         }
       } else {
         p.vx = 0;
@@ -1802,6 +1817,38 @@
           });
         }
       }
+    }
+
+    updateTutorial() {
+      if (!this.ui || !this.ui.tutorialBanner) return;
+      const isTutorialLevel = this.state.is(GAME_STATES.PLAYING) && this.levelIndex === 0 && !this.tutorialDismissed;
+      if (!isTutorialLevel) {
+        this.ui.tutorialBanner.classList.add("hidden");
+        return;
+      }
+
+      const collected = this.beacons.filter((b) => b.collected).length;
+      const total = this.beacons.length;
+      let tag = "STEP 1/4";
+      let text = "Use WASD or Arrow Keys to move one cell at a time.";
+
+      if (!this.tutorialHasMoved) {
+        tag = "STEP 1/4";
+        text = "MOVE · Use WASD or Arrow Keys to step across the 8×8 grid.";
+      } else if (collected === 0) {
+        tag = "STEP 2/4";
+        text = "CLUES · Walk onto a golden clue (B2, D3, F6) to collect it.";
+      } else if (collected < total) {
+        tag = "STEP 3/4";
+        text = `PUZZLE · Collect all clues (${collected}/${total}) & read the panel to narrow down the destination.`;
+      } else {
+        tag = "STEP 4/4";
+        text = "DESTINATION · Click your deduced cell & press CONFIRM, or enter the airlock.";
+      }
+
+      this.ui.tutorialStepTag.textContent = tag;
+      this.ui.tutorialStepText.textContent = text;
+      this.ui.tutorialBanner.classList.remove("hidden");
     }
 
     showClueToast(code, text) {

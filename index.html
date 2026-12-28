@@ -64,6 +64,15 @@
       <span class="clue-toast-text" id="clue-toast-text">Coordinate drift recorded.</span>
     </div>
 
+    <!-- Interactive Tutorial Banner (Level 1 step-by-step guidance) -->
+    <div id="tutorial-banner" class="tutorial-banner hidden" role="status" aria-live="polite">
+      <div class="tutorial-content">
+        <span id="tutorial-step-tag" class="tutorial-step-tag">STEP 1/4</span>
+        <span id="tutorial-step-text" class="tutorial-step-text">Use WASD or Arrow Keys to move one cell at a time.</span>
+      </div>
+      <button id="btn-skip-tutorial" class="tutorial-skip-btn" type="button">SKIP</button>
+    </div>
+
     <!-- Separate Collected Clues Panel (visible during PLAYING) -->
     <aside id="clues-panel" class="clues-panel hidden" aria-label="Collected Golden Clues">
       <div class="clues-panel-head">
