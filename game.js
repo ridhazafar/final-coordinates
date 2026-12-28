@@ -785,6 +785,7 @@
       this.ui = {
         hud: document.getElementById("hud"),
         hudSector: document.getElementById("hud-sector"),
+        hudCoord: document.getElementById("hud-coord"),
         hudBeacons: document.getElementById("hud-beacons"),
         hudHull: document.getElementById("hud-hull"),
         hudScore: document.getElementById("hud-score"),
@@ -1894,6 +1895,9 @@
       const total = this.beacons.length;
       const locked = this.beacons.filter((b) => b.collected).length;
       this.ui.hudSector.textContent = `${String(this.levelIndex + 1).padStart(2, "0")}/${String(LEVELS.length).padStart(2, "0")}`;
+      if (this.ui.hudCoord && this.player) {
+        this.ui.hudCoord.textContent = this.cellLabel(this.player.col, this.player.row);
+      }
       this.ui.hudBeacons.textContent = `${locked}/${total}`;
       this.ui.hudScore.textContent = formatScore(this.score);
       this.ui.hudTime.textContent = formatTime(this.levelTime);
