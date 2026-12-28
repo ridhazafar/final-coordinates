@@ -749,6 +749,7 @@
       this.wisps = [];
       this.floatingTexts = [];
       this.toastTimer = 0;
+      this.selectedCell = null;
       this.menuPingTimer = 0.2;
       this.menuPings = [];
       this.stars = this.createStarfield(110);
@@ -795,6 +796,10 @@
         cluesPanelCount: document.getElementById("clues-panel-count"),
         cluesPanelList: document.getElementById("clues-panel-list"),
         cluesDeductionStatus: document.getElementById("clues-deduction-status"),
+        selectionBar: document.getElementById("selection-bar"),
+        selectionCell: document.getElementById("selection-cell"),
+        btnConfirmDest: document.getElementById("btn-confirm-dest"),
+        btnCancelDest: document.getElementById("btn-cancel-dest"),
         btnMute: document.getElementById("btn-mute"),
         muteLabel: document.getElementById("mute-label"),
         btnPause: document.getElementById("btn-pause"),
@@ -851,6 +856,19 @@
       click("btn-vic-menu", () => this.goToMenu());
       click("btn-resume", () => this.setPaused(false));
       click("btn-pause-menu", () => this.goToMenu());
+      click("btn-confirm-dest", () => this.confirmSelectedDestination());
+      click("btn-cancel-dest", () => this.cancelSelectedDestination());
+
+      this.canvas.addEventListener("click", (e) => {
+        if (!this.state.is(GAME_STATES.PLAYING) || this.isPaused) return;
+        const rect = this.canvas.getBoundingClientRect();
+        const world = this.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+        const found = CoordinateSystem.identify(world.x, world.y, this.getGridMetrics());
+        if (!found.inBounds) return;
+        this.audio.unlock();
+        this.audio.playClick();
+        this.selectDestinationCell(found.col, found.row);
+      });
 
       if (this.ui.btnMenuHelp && this.ui.menuHelpDrawer) {
         this.ui.btnMenuHelp.addEventListener("click", () => {
@@ -1035,6 +1053,8 @@
       if (!playing) {
         this.toastTimer = 0;
         this.ui.clueToast.classList.add("hidden");
+        this.selectedCell = null;
+        this.ui.selectionBar.classList.add("hidden");
       }
 
       this.ui.menuBestScore.textContent = formatScore(this.bestScore);
@@ -1157,8 +1177,12 @@
       this.wisps = [];
       this.floatingTexts = [];
       this.toastTimer = 0;
+      this.selectedCell = null;
       if (this.ui && this.ui.clueToast) {
         this.ui.clueToast.classList.add("hidden");
+      }
+      if (this.ui && this.ui.selectionBar) {
+        this.ui.selectionBar.classList.add("hidden");
       }
 
       const startCell = this.worldToCell(data.playerStart.x, data.playerStart.y);
@@ -1712,6 +1736,56 @@
         .join("");
     }
 
+    selectDestinationCell(col, row) {
+      if (!CoordinateSystem.isValidCell(col, row)) return;
+      const label = CoordinateSystem.toLabel(col, row);
+      this.selectedCell = { col, row, label };
+      this.ui.selectionCell.textContent = label;
+      this.ui.selectionBar.classList.remove("hidden");
+    }
+
+    cancelSelectedDestination() {
+      this.selectedCell = null;
+      this.ui.selectionBar.classList.add("hidden");
+    }
+
+    confirmSelectedDestination() {
+      if (!this.selectedCell || !this.gate || !this.state.is(GAME_STATES.PLAYING)) return;
+      const target = this.selectedCell;
+      const dest = this.worldToCell(this.gate.x, this.gate.y);
+      const pos = this.cellToWorld(target.col, target.row);
+
+      if (target.col === dest.col && target.row === dest.row) {
+        this.score += 300;
+        this.gate.open = true;
+        this.selectedCell = null;
+        this.ui.selectionBar.classList.add("hidden");
+        this.spawnRing(pos.x, pos.y, "#ffd166", 14, 118, 0.65, 4);
+        this.spawnBurst(pos.x, pos.y, "#ffd166", 32, 260);
+        this.addFloatingText(pos.x, pos.y - 26, `EXACT MATCH! +300`, "#ffd166");
+        this.completeCurrentLevel();
+      } else {
+        this.audio.playHit();
+        this.addShake(0.22, 7);
+        this.spawnRing(pos.x, pos.y, "#ff5d73", 12, 78, 0.45, 3);
+        this.spawnBurst(pos.x, pos.y, "#ff5d73", 18, 180);
+        this.addFloatingText(pos.x, pos.y - 24, `INCORRECT: ${target.label}`, "#ff5d73");
+        this.showClueToast("RETRY", `${target.label} is not the destination. Check your clues and try again.`);
+        this.selectedCell = null;
+        this.ui.selectionBar.classList.add("hidden");
+        this.player.hull = Math.max(0, this.player.hull - 1);
+        this.updateHUD();
+        if (this.player.hull <= 0) {
+          this.updateBestScore();
+          this.audio.playGameOver();
+          this.state.setState(GAME_STATES.GAME_OVER, {
+            sector: this.levelIndex + 1,
+            score: this.score,
+          });
+        }
+      }
+    }
+
     showClueToast(code, text) {
       this.ui.clueToastTag.textContent = `LOG ${code}`;
       this.ui.clueToastText.textContent = text;
@@ -1855,6 +1929,7 @@
       ctx.scale(this.worldScale, this.worldScale);
 
       this.renderArenaGrid(ctx);
+      this.renderSelectedCell(ctx);
       this.renderCoolantSpills(ctx);
       this.renderRadarSweep(ctx);
       this.renderMenuPings(ctx);
@@ -2084,6 +2159,31 @@
         ctx.lineTo(cx, cy + dy * bLen);
       }
       ctx.stroke();
+    }
+
+    renderSelectedCell(ctx) {
+      if (!this.selectedCell || !this.state.is(GAME_STATES.PLAYING)) return;
+      const g = this.getGridMetrics();
+      const x = g.left + this.selectedCell.col * g.cellW;
+      const y = g.top + this.selectedCell.row * g.cellH;
+      const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 5);
+
+      ctx.save();
+      ctx.fillStyle = `rgba(255, 209, 102, ${0.14 + pulse * 0.1})`;
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 3;
+      ctx.shadowColor = "rgba(255, 209, 102, 0.65)";
+      ctx.shadowBlur = 12;
+      ctx.fillRect(x + 3, y + 3, g.cellW - 6, g.cellH - 6);
+      ctx.strokeRect(x + 3, y + 3, g.cellW - 6, g.cellH - 6);
+
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#ffd166";
+      ctx.font = '700 11px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign = "right";
+      ctx.textBaseline = "bottom";
+      ctx.fillText(`? ${this.selectedCell.label}`, x + g.cellW - 7, y + g.cellH - 6);
+      ctx.restore();
     }
 
     renderCoolantSpills(ctx) {

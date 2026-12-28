@@ -368,6 +368,75 @@ body {
   color: var(--accent-danger);
 }
 
+/* Suspected Destination Selection Bar */
+.selection-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(6, 22, 30, 0.92), rgba(22, 24, 12, 0.9));
+  border: 1px solid rgba(255, 209, 102, 0.62);
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.58),
+    0 0 22px rgba(255, 209, 102, 0.22);
+  backdrop-filter: blur(8px);
+  z-index: 16;
+  animation: toastSlide 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.selection-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.selection-label strong {
+  color: var(--accent-gold);
+  font-size: 13px;
+}
+
+.sel-btn {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 120ms ease, filter 140ms ease;
+}
+
+.sel-btn:active {
+  transform: scale(0.95);
+}
+
+.sel-confirm {
+  background: linear-gradient(135deg, #ffd166, #ffae42);
+  color: #161103;
+}
+
+.sel-confirm:hover {
+  filter: brightness(1.08);
+}
+
+.sel-cancel {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(140, 183, 184, 0.35);
+  color: var(--text-main);
+}
+
+.sel-cancel:hover {
+  border-color: var(--accent-danger);
+  color: var(--accent-danger);
+}
+
 /* Top-Right Utility Controls */
 #utility-bar {
   position: absolute;

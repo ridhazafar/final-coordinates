@@ -73,6 +73,13 @@
       <div id="clues-deduction-status" class="clues-deduction-status">AWAITING CLUES</div>
     </aside>
 
+    <!-- Destination Selection Bar (Confirm / Cancel suspected cell) -->
+    <div id="selection-bar" class="selection-bar hidden" role="group" aria-label="Destination Selection">
+      <span class="selection-label">SUSPECTED: <strong id="selection-cell">A1</strong></span>
+      <button id="btn-confirm-dest" class="sel-btn sel-confirm" type="button">CONFIRM</button>
+      <button id="btn-cancel-dest" class="sel-btn sel-cancel" type="button">CANCEL</button>
+    </div>
+
     <!-- Pause Banner (sub-flag inside PLAYING state) -->
     <div id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="panel panel-compact">
