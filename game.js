@@ -511,6 +511,8 @@
       this.wisps = [];
       this.floatingTexts = [];
       this.toastTimer = 0;
+      this.menuPingTimer = 0.2;
+      this.menuPings = [];
       this.stars = this.createStarfield(110);
       this.motes = this.createFacilityMotes(48);
       this.mistClouds = this.createMistClouds(6);
@@ -566,6 +568,9 @@
 
         menuBestScore: document.getElementById("menu-best-score"),
         menuSectorCount: document.getElementById("menu-sector-count"),
+        btnMenuHelp: document.getElementById("btn-menu-help"),
+        menuHelpDrawer: document.getElementById("menu-help-drawer"),
+        levelCards: document.querySelectorAll(".level-card[data-level-index]"),
 
         lcSectorNum: document.getElementById("lc-sector-num"),
         lcSubtitle: document.getElementById("lc-subtitle"),
@@ -604,6 +609,26 @@
       click("btn-vic-menu", () => this.goToMenu());
       click("btn-resume", () => this.setPaused(false));
       click("btn-pause-menu", () => this.goToMenu());
+
+      if (this.ui.btnMenuHelp && this.ui.menuHelpDrawer) {
+        this.ui.btnMenuHelp.addEventListener("click", () => {
+          this.audio.unlock();
+          this.audio.playClick();
+          const isHidden = this.ui.menuHelpDrawer.classList.toggle("hidden");
+          this.ui.btnMenuHelp.setAttribute("aria-expanded", String(!isHidden));
+        });
+      }
+
+      if (this.ui.levelCards && this.ui.levelCards.length > 0) {
+        this.ui.levelCards.forEach((card) => {
+          card.addEventListener("click", () => {
+            this.audio.unlock();
+            this.audio.playClick();
+            const idx = Number.parseInt(card.getAttribute("data-level-index") || "0", 10);
+            this.startLevel(Number.isFinite(idx) ? idx : 0);
+          });
+        });
+      }
 
       this.ui.btnPause.addEventListener("click", () => {
         this.audio.unlock();
@@ -693,13 +718,18 @@
      * State Transitions & Progression Actions
      * ------------------------------------------------------------------------ */
     startNewGame() {
+      this.startLevel(0);
+    }
+
+    startLevel(index) {
+      const targetIndex = clamp(index, 0, LEVELS.length - 1);
       this.score = 0;
       this.totalRunTime = 0;
-      this.levelIndex = 0;
+      this.levelIndex = targetIndex;
       this.isPaused = false;
-      this.loadLevel(0, false);
+      this.loadLevel(targetIndex, false);
       this.input.clear();
-      this.state.setState(GAME_STATES.PLAYING, { reason: "new_game" });
+      this.state.setState(GAME_STATES.PLAYING, { reason: "start_level", level: targetIndex + 1 });
     }
 
     startNextLevel() {
@@ -980,6 +1010,7 @@
 
       // Animate world ambience even behind MENU/end screens
       this.updateWorldEntities(dt);
+      this.updateMenuPings(dt);
       this.updateParticles(dt);
       this.updateEffects(dt);
       this.updateFloatingTexts(dt);
@@ -1341,6 +1372,32 @@
       });
     }
 
+    updateMenuPings(dt) {
+      if (this.state.is(GAME_STATES.MENU)) {
+        this.menuPingTimer -= dt;
+        if (this.menuPingTimer <= 0) {
+          this.menuPingTimer = 0.55 + Math.random() * 0.45;
+          const col = 1 + Math.floor(Math.random() * 14);
+          const row = 1 + Math.floor(Math.random() * 7);
+          const isGold = Math.random() > 0.62;
+          this.menuPings.push({
+            x: ARENA_MARGIN + col * 80,
+            y: ARENA_MARGIN + 14 + row * 80,
+            label: `${String.fromCharCode(64 + col)}-${String(row).padStart(2, "0")}`,
+            color: isGold ? "#ffd166" : "#38f2ff",
+            life: 2.2,
+            maxLife: 2.2,
+          });
+          if (this.menuPings.length > 8) this.menuPings.shift();
+        }
+      }
+
+      for (let i = this.menuPings.length - 1; i >= 0; i -= 1) {
+        this.menuPings[i].life -= dt;
+        if (this.menuPings[i].life <= 0) this.menuPings.splice(i, 1);
+      }
+    }
+
     updateParticles(dt) {
       for (let i = this.particles.length - 1; i >= 0; i -= 1) {
         const pt = this.particles[i];
@@ -1440,6 +1497,7 @@
       this.renderArenaGrid(ctx);
       this.renderCoolantSpills(ctx);
       this.renderRadarSweep(ctx);
+      this.renderMenuPings(ctx);
       this.renderTargetVector(ctx);
       this.renderGate(ctx);
       this.renderObstacles(ctx);
@@ -1691,6 +1749,47 @@
       ctx.stroke();
 
       ctx.restore();
+    }
+
+    renderMenuPings(ctx) {
+      if (!this.state.is(GAME_STATES.MENU) || this.menuPings.length === 0) return;
+
+      // Connect recent coordinate pings with faint telemetry lines
+      ctx.save();
+      ctx.lineWidth = 1;
+      for (let i = 1; i < this.menuPings.length; i += 1) {
+        const a = this.menuPings[i - 1];
+        const b = this.menuPings[i];
+        const alpha = Math.min(a.life / a.maxLife, b.life / b.maxLife) * 0.28;
+        ctx.strokeStyle = `rgba(56, 242, 255, ${alpha})`;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+
+      for (const ping of this.menuPings) {
+        const t = 1 - ping.life / ping.maxLife;
+        const alpha = clamp(1 - t, 0, 1);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = ping.color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(ping.x, ping.y, 6 + t * 28, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = ping.color;
+        ctx.beginPath();
+        ctx.arc(ping.x, ping.y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = '700 10px "Cascadia Code", Consolas, monospace';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(ping.label, ping.x + 8, ping.y - 6);
+      }
+      ctx.restore();
+      ctx.globalAlpha = 1;
     }
 
     renderTargetVector(ctx) {

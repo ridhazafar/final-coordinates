@@ -75,16 +75,17 @@
 
     <!-- State: MENU -->
     <section id="overlay-menu" class="overlay" role="dialog" aria-modal="true" aria-labelledby="menu-title">
-      <div class="panel">
-        <p class="eyebrow">INCIDENT ARCHIVE // RESEARCH FACILITY G0650</p>
+      <div class="panel menu-panel">
+        <div class="menu-top-bar">
+          <span class="game-id-badge">GAME ID // G0650</span>
+          <span class="menu-status-chip"><span class="status-dot" aria-hidden="true"></span> SYSTEM ONLINE</span>
+        </div>
+
         <h1 id="menu-title" class="game-title">
           FINAL<br>
           <span>COORDINATES</span>
-          <small class="title-code">-G0650</small>
         </h1>
-        <p class="panel-copy">
-          After a containment accident inside Coordinate Research Facility G0650, recover the golden clue logs across three breached wings, follow the cyan markers, and unlock the extraction airlock.
-        </p>
+        <p class="menu-subtitle">Coordinate Research Facility Incident — Recover the golden clues and escape.</p>
 
         <div class="meta-strip">
           <div class="meta-item">
@@ -101,11 +102,39 @@
           </div>
         </div>
 
-        <div class="action-row">
-          <button id="btn-start" class="btn btn-primary" type="button">ENTER FACILITY</button>
+        <div class="level-info-grid" id="menu-level-list" aria-label="Facility Wing Selection">
+          <button class="level-card" type="button" data-level-index="0">
+            <span class="level-card-head">
+              <span class="level-code">G0650-A</span>
+              <span class="level-diff diff-low">LOW</span>
+            </span>
+            <strong class="level-name">01 · Atrium Array</strong>
+            <span class="level-meta">3 Golden Clues · Par 24s</span>
+          </button>
+          <button class="level-card" type="button" data-level-index="1">
+            <span class="level-card-head">
+              <span class="level-code">G0650-B</span>
+              <span class="level-diff diff-med">MED</span>
+            </span>
+            <strong class="level-name">02 · Containment Wing</strong>
+            <span class="level-meta">4 Golden Clues · Par 30s</span>
+          </button>
+          <button class="level-card" type="button" data-level-index="2">
+            <span class="level-card-head">
+              <span class="level-code">G0650-C</span>
+              <span class="level-diff diff-high">HIGH</span>
+            </span>
+            <strong class="level-name">03 · Core Vault</strong>
+            <span class="level-meta">5 Golden Clues · Par 36s</span>
+          </button>
         </div>
 
-        <div class="controls-grid" aria-label="Controls">
+        <div class="action-row">
+          <button id="btn-start" class="btn btn-primary" type="button">PLAY MISSION</button>
+          <button id="btn-menu-help" class="btn btn-ghost" type="button" aria-expanded="false" aria-controls="menu-help-drawer">HOW TO PLAY</button>
+        </div>
+
+        <div id="menu-help-drawer" class="controls-grid hidden" aria-label="Controls">
           <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
           <span><kbd>Space</kbd> / <kbd>Shift</kbd> Pulse Dash</span>
           <span><kbd>Mouse</kbd> / <kbd>Touch</kbd> Drag Steer</span>
