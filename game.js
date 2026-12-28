@@ -270,30 +270,25 @@
     {
       id: 1,
       code: "G0650-A",
-      name: "Atrium Array",
-      parTime: 24,
-      playerStart: { x: 140, y: 360 },
-      gate: { x: 1135, y: 360, radius: 42 },
+      name: "Tutorial Atrium",
+      parTime: 180,
+      timeLimit: 180,
+      playerStartCoord: "A1",
+      playerStart: { x: 120, y: 98 },
+      destCoord: "D6",
+      gate: { x: 565, y: 482, radius: 42 },
       beacons: [
-        { x: 400, y: 200, code: "G-01", log: "Power surge hit the main array at 03:14." },
-        { x: 640, y: 525, code: "G-02", log: "Grid calibration drifted 14.2° east." },
-        { x: 890, y: 215, code: "G-03", log: "Backup beacon routed toward Wing B airlock." },
+        { coord: "B2", x: 268, y: 175, code: "G-01", log: "Tutorial log 1: Check distance from B2." },
+        { coord: "D3", x: 565, y: 252, code: "G-02", log: "Tutorial log 2: Trace the destination column." },
+        { coord: "F6", x: 862, y: 482, code: "G-03", log: "Tutorial log 3: Confirm row and select the cell." },
       ],
-      obstacles: [
-        { x: 520, y: 360, radius: 34, label: "PYLON-A" },
-        { x: 760, y: 355, radius: 28, label: "PYLON-B" },
-      ],
-      patrols: [
-        { x1: 350, y1: 110, x2: 350, y2: 610, speed: 120, radius: 16, phase: 0.0 },
-        { x1: 690, y1: 140, x2: 960, y2: 560, speed: 135, radius: 17, phase: 1.4 },
-      ],
-      mines: [
-        { x: 640, y: 200, radius: 16, pulseOffset: 0.3 },
-      ],
+      obstacles: [],
+      patrols: [],
+      mines: [],
       beams: [],
       spills: [
-        { x: 495, y: 405, rx: 68, ry: 34, angle: 0.25 },
-        { x: 870, y: 505, rx: 58, ry: 30, angle: -0.3 },
+        { x: 340, y: 440, rx: 64, ry: 30, angle: 0.2 },
+        { x: 920, y: 220, rx: 56, ry: 28, angle: -0.25 },
       ],
     },
     {
@@ -1186,8 +1181,12 @@
         this.ui.selectionBar.classList.add("hidden");
       }
 
-      const startCell = this.worldToCell(data.playerStart.x, data.playerStart.y);
+      const startParsed = data.playerStartCoord ? CoordinateSystem.parse(data.playerStartCoord) : null;
+      const startCell = startParsed
+        ? { col: startParsed.col, row: startParsed.row }
+        : this.worldToCell(data.playerStart.x, data.playerStart.y);
       const startPos = this.cellToWorld(startCell.col, startCell.row);
+      this.levelTimeLimit = Number.isFinite(data.timeLimit) ? data.timeLimit : null;
 
       this.player = {
         col: startCell.col,
@@ -1218,10 +1217,12 @@
       };
 
       this.beacons = data.beacons.map((b, i) => {
-        const cell = this.worldToCell(b.x, b.y);
+        const parsed = b.coord ? CoordinateSystem.parse(b.coord) : null;
+        const cell = parsed ? { col: parsed.col, row: parsed.row } : this.worldToCell(b.x, b.y);
+        const pos = parsed ? this.cellToWorld(cell.col, cell.row) : { x: b.x, y: b.y };
         return {
-          x: b.x,
-          y: b.y,
+          x: pos.x,
+          y: pos.y,
           col: cell.col,
           row: cell.row,
           cellLabel: this.cellLabel(cell.col, cell.row),
@@ -1259,9 +1260,14 @@
         currentAngle: beam.angle,
       }));
 
+      const destParsed = data.destCoord ? CoordinateSystem.parse(data.destCoord) : null;
+      const gatePos = destParsed
+        ? this.cellToWorld(destParsed.col, destParsed.row)
+        : { x: data.gate.x, y: data.gate.y };
+
       this.gate = {
-        x: data.gate.x,
-        y: data.gate.y,
+        x: gatePos.x,
+        y: gatePos.y,
         radius: data.gate.radius,
         open: false,
         pulse: 0,
@@ -1351,6 +1357,17 @@
 
       this.levelTime += dt;
       this.totalRunTime += dt;
+      if (this.levelTimeLimit !== null && this.levelTime >= this.levelTimeLimit) {
+        this.levelTime = this.levelTimeLimit;
+        this.updateBestScore();
+        this.audio.playGameOver();
+        this.state.setState(GAME_STATES.GAME_OVER, {
+          sector: this.levelIndex + 1,
+          score: this.score,
+          reason: "timeout",
+        });
+        return;
+      }
       this.updatePlayer(dt);
       this.checkCollisions();
       this.updateHUD();
@@ -1900,7 +1917,11 @@
       }
       this.ui.hudBeacons.textContent = `${locked}/${total}`;
       this.ui.hudScore.textContent = formatScore(this.score);
-      this.ui.hudTime.textContent = formatTime(this.levelTime);
+      const displayTime =
+        this.levelTimeLimit !== null
+          ? Math.max(0, this.levelTimeLimit - this.levelTime)
+          : this.levelTime;
+      this.ui.hudTime.textContent = formatTime(displayTime);
 
       const pips = this.ui.hudHull.querySelectorAll(".pip");
       pips.forEach((pip, idx) => {
