@@ -294,6 +294,7 @@
       this.canvas = canvas;
       this.worldMapper = worldMapper;
       this.keys = new Set();
+      this.stepQueue = [];
       this.dashQueued = false;
       this.pointerActive = false;
       this.pointerWorld = { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
@@ -334,6 +335,14 @@
       const isRepeat = this.keys.has(code);
       this.keys.add(code);
 
+      if (!isRepeat) {
+        if (code === "ArrowUp" || code === "KeyW") this.stepQueue.push({ dc: 0, dr: -1 });
+        else if (code === "ArrowDown" || code === "KeyS") this.stepQueue.push({ dc: 0, dr: 1 });
+        else if (code === "ArrowLeft" || code === "KeyA") this.stepQueue.push({ dc: -1, dr: 0 });
+        else if (code === "ArrowRight" || code === "KeyD") this.stepQueue.push({ dc: 1, dr: 0 });
+        if (this.stepQueue.length > 2) this.stepQueue.shift();
+      }
+
       if (!isRepeat && (code === "Space" || code === "ShiftLeft" || code === "ShiftRight")) {
         this.dashQueued = true;
       }
@@ -366,6 +375,10 @@
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
       this.pointerWorld = this.worldMapper(sx, sy);
+    }
+
+    consumeStep() {
+      return this.stepQueue.shift() || null;
     }
 
     consumeDash() {
@@ -404,6 +417,7 @@
 
     clear() {
       this.keys.clear();
+      this.stepQueue = [];
       this.dashQueued = false;
       this.pointerActive = false;
     }
@@ -873,6 +887,47 @@
       return clouds;
     }
 
+    getGridMetrics() {
+      const left = ARENA_MARGIN;
+      const top = ARENA_MARGIN + 14;
+      const width = WORLD_WIDTH - ARENA_MARGIN * 2;
+      const height = WORLD_HEIGHT - ARENA_MARGIN * 2 - 14;
+      const cols = 8;
+      const rows = 8;
+      return {
+        left,
+        top,
+        width,
+        height,
+        cols,
+        rows,
+        cellW: width / cols,
+        cellH: height / rows,
+      };
+    }
+
+    cellToWorld(col, row) {
+      const g = this.getGridMetrics();
+      const c = clamp(col, 0, g.cols - 1);
+      const r = clamp(row, 0, g.rows - 1);
+      return {
+        x: g.left + (c + 0.5) * g.cellW,
+        y: g.top + (r + 0.5) * g.cellH,
+      };
+    }
+
+    worldToCell(x, y) {
+      const g = this.getGridMetrics();
+      return {
+        col: clamp(Math.floor((x - g.left) / g.cellW), 0, g.cols - 1),
+        row: clamp(Math.floor((y - g.top) / g.cellH), 0, g.rows - 1),
+      };
+    }
+
+    cellLabel(col, row) {
+      return `${String.fromCharCode(65 + clamp(col, 0, 7))}${clamp(row, 0, 7) + 1}`;
+    }
+
     loadLevel(index, keepPreview) {
       const data = LEVELS[clamp(index, 0, LEVELS.length - 1)];
       this.levelTime = 0;
@@ -886,13 +941,27 @@
         this.ui.clueToast.classList.add("hidden");
       }
 
+      const startCell = this.worldToCell(data.playerStart.x, data.playerStart.y);
+      const startPos = this.cellToWorld(startCell.col, startCell.row);
+
       this.player = {
-        x: data.playerStart.x,
-        y: data.playerStart.y,
+        col: startCell.col,
+        row: startCell.row,
+        targetCol: startCell.col,
+        targetRow: startCell.row,
+        startX: startPos.x,
+        startY: startPos.y,
+        targetX: startPos.x,
+        targetY: startPos.y,
+        moveProgress: 1,
+        moveDuration: 0.16,
+        isMoving: false,
+        x: startPos.x,
+        y: startPos.y,
         vx: 0,
         vy: 0,
         angle: 0,
-        radius: 15,
+        radius: 17,
         hull: 3,
         maxHull: 3,
         invulnTimer: keepPreview ? 0 : 0.8,
@@ -900,6 +969,7 @@
         dashCooldown: 0,
         trailTimer: 0,
         ghostTimer: 0,
+        stridePhase: 0,
       };
 
       this.beacons = data.beacons.map((b, i) => ({
@@ -1056,128 +1126,128 @@
 
     updatePlayer(dt) {
       const p = this.player;
-      const move = this.input.getMoveVector(p.x, p.y);
+      const g = this.getGridMetrics();
 
       p.invulnTimer = Math.max(0, p.invulnTimer - dt);
       p.dashCooldown = Math.max(0, p.dashCooldown - dt);
       p.dashTimer = Math.max(0, p.dashTimer - dt);
 
-      // Dash boost trigger
-      if (this.input.consumeDash() && p.dashCooldown <= 0) {
-        let dirX = move.x;
-        let dirY = move.y;
-        if (dirX === 0 && dirY === 0) {
-          dirX = Math.cos(p.angle);
-          dirY = Math.sin(p.angle);
-        }
-        p.vx = dirX * 670;
-        p.vy = dirY * 670;
-        p.dashTimer = 0.18;
-        p.dashCooldown = 1.05;
-        p.invulnTimer = Math.max(p.invulnTimer, 0.22);
-        this.audio.playDash();
-        this.addShake(0.1, 4);
-        this.spawnRing(p.x, p.y, "#38f2ff", 14, 74, 0.34, 3);
-        this.spawnBurst(p.x, p.y, "#38f2ff", 14, 210);
-      }
+      // Consume queued single-cell step when idle
+      if (!p.isMoving) {
+        const step = this.input.consumeStep();
+        if (step) {
+          const nextCol = p.col + step.dc;
+          const nextRow = p.row + step.dr;
 
-      // Smooth responsive acceleration + damping
-      const accel = p.dashTimer > 0 ? 320 : 1850;
-      p.vx += move.x * accel * dt;
-      p.vy += move.y * accel * dt;
+          // Update facing angle smoothly toward requested direction
+          p.angle = lerpAngle(p.angle, Math.atan2(step.dr, step.dc), 0.72);
 
-      const damping = p.dashTimer > 0 ? 0.96 : 0.002;
-      if (p.dashTimer <= 0) {
-        const factor = Math.pow(damping, dt);
-        p.vx *= factor;
-        p.vy *= factor;
-      }
+          // Prevent movement outside the 8x8 arena
+          if (nextCol < 0 || nextCol >= g.cols || nextRow < 0 || nextRow >= g.rows) {
+            this.addShake(0.06, 2);
+            this.addFloatingText(p.x, p.y - 26, "ARENA EDGE", "#38f2ff");
+          } else {
+            const dest = this.cellToWorld(nextCol, nextRow);
+            const isDash = this.input.consumeDash() && p.dashCooldown <= 0;
+            p.targetCol = nextCol;
+            p.targetRow = nextRow;
+            p.startX = p.x;
+            p.startY = p.y;
+            p.targetX = dest.x;
+            p.targetY = dest.y;
+            p.moveProgress = 0;
+            p.moveDuration = isDash ? 0.095 : 0.165;
+            p.isMoving = true;
 
-      const maxSpeed = p.dashTimer > 0 ? 720 : 345;
-      const speed = Math.hypot(p.vx, p.vy);
-      if (speed > maxSpeed) {
-        p.vx = (p.vx / speed) * maxSpeed;
-        p.vy = (p.vy / speed) * maxSpeed;
-      }
-
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-
-      // Arena containment
-      const minX = ARENA_MARGIN + p.radius;
-      const maxX = WORLD_WIDTH - ARENA_MARGIN - p.radius;
-      const minY = ARENA_MARGIN + p.radius + 14;
-      const maxY = WORLD_HEIGHT - ARENA_MARGIN - p.radius;
-
-      if (p.x < minX) {
-        p.x = minX;
-        p.vx = Math.abs(p.vx) * 0.35;
-      } else if (p.x > maxX) {
-        p.x = maxX;
-        p.vx = -Math.abs(p.vx) * 0.35;
-      }
-
-      if (p.y < minY) {
-        p.y = minY;
-        p.vy = Math.abs(p.vy) * 0.35;
-      } else if (p.y > maxY) {
-        p.y = maxY;
-        p.vy = -Math.abs(p.vy) * 0.35;
-      }
-
-      // Solid obstacle bounce resolution
-      for (const obs of this.obstacles) {
-        const dx = p.x - obs.x;
-        const dy = p.y - obs.y;
-        const dist = Math.hypot(dx, dy);
-        const minDist = p.radius + obs.radius;
-        if (dist < minDist && dist > 0.0001) {
-          const nx = dx / dist;
-          const ny = dy / dist;
-          p.x = obs.x + nx * minDist;
-          p.y = obs.y + ny * minDist;
-          const dot = p.vx * nx + p.vy * ny;
-          if (dot < 0) {
-            p.vx -= 1.45 * dot * nx;
-            p.vy -= 1.45 * dot * ny;
+            if (isDash) {
+              p.dashTimer = 0.18;
+              p.dashCooldown = 1.05;
+              p.invulnTimer = Math.max(p.invulnTimer, 0.22);
+              this.audio.playDash();
+              this.spawnRing(p.x, p.y, "#38f2ff", 14, 72, 0.32, 3);
+            }
+          }
+        } else if (this.input.consumeDash() && p.dashCooldown <= 0) {
+          // Allow standalone pulse boost in place facing direction
+          const dc = Math.round(Math.cos(p.angle));
+          const dr = Math.round(Math.sin(p.angle));
+          const nextCol = clamp(p.col + dc, 0, g.cols - 1);
+          const nextRow = clamp(p.row + dr, 0, g.rows - 1);
+          if (nextCol !== p.col || nextRow !== p.row) {
+            const dest = this.cellToWorld(nextCol, nextRow);
+            p.targetCol = nextCol;
+            p.targetRow = nextRow;
+            p.startX = p.x;
+            p.startY = p.y;
+            p.targetX = dest.x;
+            p.targetY = dest.y;
+            p.moveProgress = 0;
+            p.moveDuration = 0.095;
+            p.isMoving = true;
+            p.dashTimer = 0.18;
+            p.dashCooldown = 1.05;
+            p.invulnTimer = Math.max(p.invulnTimer, 0.22);
+            this.audio.playDash();
+            this.spawnRing(p.x, p.y, "#38f2ff", 14, 72, 0.32, 3);
           }
         }
       }
 
-      // Smooth heading angle interpolation toward travel vector
-      if (speed > 18) {
-        p.angle = lerpAngle(p.angle, Math.atan2(p.vy, p.vx), 1 - Math.exp(-14 * dt));
-      }
+      // Smooth ease-out interpolation from current cell to target cell
+      if (p.isMoving) {
+        p.moveProgress = Math.min(1, p.moveProgress + dt / p.moveDuration);
+        const ease = 1 - Math.pow(1 - p.moveProgress, 3);
+        const prevX = p.x;
+        const prevY = p.y;
+        p.x = p.startX + (p.targetX - p.startX) * ease;
+        p.y = p.startY + (p.targetY - p.startY) * ease;
+        p.vx = (p.x - prevX) / Math.max(0.001, dt);
+        p.vy = (p.y - prevY) / Math.max(0.001, dt);
+        p.stridePhase += dt * 18;
+        p.angle = lerpAngle(p.angle, Math.atan2(p.targetY - p.startY, p.targetX - p.startX), 1 - Math.exp(-20 * dt));
 
-      // Smooth dash afterimages
-      p.ghostTimer -= dt;
-      if (p.dashTimer > 0 && p.ghostTimer <= 0) {
-        p.ghostTimer = 0.032;
-        this.afterimages.push({
-          x: p.x,
-          y: p.y,
-          angle: p.angle,
-          life: 0.28,
-          maxLife: 0.28,
-        });
-      }
+        // Subtle cyan step trail particles
+        p.trailTimer -= dt;
+        if (p.trailTimer <= 0) {
+          p.trailTimer = p.dashTimer > 0 ? 0.015 : 0.04;
+          this.particles.push({
+            x: p.x + (Math.random() - 0.5) * 8,
+            y: p.y + (Math.random() - 0.5) * 8,
+            vx: (Math.random() - 0.5) * 28,
+            vy: (Math.random() - 0.5) * 28,
+            life: 0.26,
+            maxLife: 0.26,
+            size: p.dashTimer > 0 ? 4.8 : 2.8,
+            color: p.dashTimer > 0 ? "#ffd166" : "#38f2ff",
+          });
+        }
 
-      // Thruster trail particles
-      p.trailTimer -= dt;
-      if ((speed > 35 || p.dashTimer > 0) && p.trailTimer <= 0) {
-        p.trailTimer = p.dashTimer > 0 ? 0.015 : 0.032;
-        const tailX = p.x - Math.cos(p.angle) * (p.radius + 3);
-        const tailY = p.y - Math.sin(p.angle) * (p.radius + 3);
-        this.particles.push({
-          x: tailX + (Math.random() - 0.5) * 4,
-          y: tailY + (Math.random() - 0.5) * 4,
-          vx: -Math.cos(p.angle) * 60 + (Math.random() - 0.5) * 35,
-          vy: -Math.sin(p.angle) * 60 + (Math.random() - 0.5) * 35,
-          life: p.dashTimer > 0 ? 0.3 : 0.24,
-          maxLife: p.dashTimer > 0 ? 0.3 : 0.24,
-          size: p.dashTimer > 0 ? 5.2 : 3.2,
-          color: p.dashTimer > 0 ? "#ffd166" : "#38f2ff",
-        });
+        if (p.dashTimer > 0) {
+          p.ghostTimer -= dt;
+          if (p.ghostTimer <= 0) {
+            p.ghostTimer = 0.028;
+            this.afterimages.push({
+              x: p.x,
+              y: p.y,
+              angle: p.angle,
+              life: 0.26,
+              maxLife: 0.26,
+            });
+          }
+        }
+
+        if (p.moveProgress >= 1) {
+          p.col = p.targetCol;
+          p.row = p.targetRow;
+          p.x = p.targetX;
+          p.y = p.targetY;
+          p.vx = 0;
+          p.vy = 0;
+          p.isMoving = false;
+        }
+      } else {
+        p.vx = 0;
+        p.vy = 0;
       }
     }
 
@@ -2177,13 +2247,29 @@
       const p = this.player;
       if (!p) return;
 
+      // Active grid cell highlight (glowing cyan coordinate frame)
+      if (this.state.is(GAME_STATES.PLAYING)) {
+        const g = this.getGridMetrics();
+        const cx = g.left + p.col * g.cellW;
+        const cy = g.top + p.row * g.cellH;
+        ctx.save();
+        ctx.fillStyle = "rgba(56, 242, 255, 0.08)";
+        ctx.strokeStyle = "rgba(56, 242, 255, 0.58)";
+        ctx.lineWidth = 2;
+        ctx.fillRect(cx + 2, cy + 2, g.cellW - 4, g.cellH - 4);
+        ctx.strokeRect(cx + 2, cy + 2, g.cellW - 4, g.cellH - 4);
+        ctx.restore();
+      }
+
       // Invulnerability flicker after damage
       if (p.invulnTimer > 0 && p.dashTimer <= 0 && Math.floor(p.invulnTimer * 14) % 2 === 0) {
         return;
       }
 
+      const bob = p.isMoving ? Math.sin(p.stridePhase) * 1.4 : Math.sin(this.elapsed * 3) * 0.8;
+
       ctx.save();
-      ctx.translate(p.x, p.y);
+      ctx.translate(p.x, p.y + bob);
 
       // Dash cooldown ring (golden charge indicator)
       if (p.dashCooldown > 0) {
@@ -2191,38 +2277,74 @@
         ctx.strokeStyle = "rgba(255, 209, 102, 0.65)";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(0, 0, p.radius + 9, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * readyRatio);
+        ctx.arc(0, 0, p.radius + 10, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * readyRatio);
         ctx.stroke();
       }
 
-      // Soft glowing cyan locator halo (shifts gold during dash)
-      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, p.radius * 2.4);
-      glow.addColorStop(0, p.dashTimer > 0 ? "rgba(255, 209, 102, 0.55)" : "rgba(56, 242, 255, 0.45)");
+      // Soft glowing cyan halo around explorer (shifts gold during dash)
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, p.radius * 2.5);
+      glow.addColorStop(0, p.dashTimer > 0 ? "rgba(255, 209, 102, 0.55)" : "rgba(56, 242, 255, 0.44)");
       glow.addColorStop(1, "rgba(56, 242, 255, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(0, 0, p.radius * 2.4, 0, Math.PI * 2);
+      ctx.arc(0, 0, p.radius * 2.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Scout craft hull
+      ctx.save();
       ctx.rotate(p.angle);
-      ctx.fillStyle = p.dashTimer > 0 ? "#ffd166" : "#38f2ff";
-      ctx.strokeStyle = "#f2fbff";
+
+      // Soft directional headlamp beam
+      const beam = ctx.createLinearGradient(6, 0, 56, 0);
+      beam.addColorStop(0, "rgba(56, 242, 255, 0.28)");
+      beam.addColorStop(1, "rgba(56, 242, 255, 0)");
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(8, -6);
+      ctx.lineTo(56, -22);
+      ctx.lineTo(56, 22);
+      ctx.lineTo(8, 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Explorer research pack (rear)
+      ctx.fillStyle = "#0e3b3a";
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-15, -9, 8, 18);
+      ctx.strokeRect(-15, -9, 8, 18);
+
+      // Explorer hazard suit shoulders
+      ctx.fillStyle = "#102f40";
+      ctx.strokeStyle = p.dashTimer > 0 ? "#ffd166" : "#38f2ff";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(19, 0);
-      ctx.lineTo(-12, -12);
-      ctx.lineTo(-6, 0);
-      ctx.lineTo(-12, 12);
-      ctx.closePath();
+      ctx.ellipse(-2, 0, 10, 14, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Cockpit highlight
-      ctx.fillStyle = "#04161c";
+      // Explorer helmet dome
+      ctx.fillStyle = "#e6fbff";
+      ctx.strokeStyle = "#38f2ff";
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(3, 0, 3.6, 0, Math.PI * 2);
+      ctx.arc(2, 0, 9, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
+
+      // Glowing cyan visor facing forward
+      ctx.fillStyle = p.dashTimer > 0 ? "#ffd166" : "#00e5ff";
+      ctx.beginPath();
+      ctx.arc(5, 0, 5.2, -0.78, 0.78);
+      ctx.fill();
+
+      ctx.restore();
+
+      // Compact live coordinate tag below explorer
+      ctx.fillStyle = "rgba(255, 209, 102, 0.92)";
+      ctx.font = '700 10px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.fillText(this.cellLabel(p.col, p.row), 0, p.radius + 7);
 
       ctx.restore();
     }
