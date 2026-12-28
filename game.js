@@ -886,6 +886,12 @@
       click("btn-play-again", () => this.startNewGame());
       click("btn-vic-menu", () => this.goToMenu());
       click("btn-resume", () => this.setPaused(false));
+      click("btn-pause-restart", () => {
+        this.isPaused = false;
+        this.loadLevel(this.levelIndex, false);
+        this.input.clear();
+        this.syncOverlays();
+      });
       click("btn-pause-menu", () => this.goToMenu());
       click("btn-confirm-dest", () => this.confirmSelectedDestination());
       click("btn-cancel-dest", () => this.cancelSelectedDestination());
