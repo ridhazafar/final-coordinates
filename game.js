@@ -324,6 +324,7 @@
       beams: [
         { cx: 640, cy: 360, length: 170, angle: 0, angularSpeed: 0.72 },
       ],
+      hazardCells: ["C3", "E5", "F2"],
       spills: [
         { x: 300, y: 495, rx: 76, ry: 38, angle: -0.2 },
         { x: 880, y: 205, rx: 64, ry: 32, angle: 0.35 },
@@ -362,6 +363,7 @@
         { cx: 480, cy: 360, length: 135, angle: 0.4, angularSpeed: 0.95 },
         { cx: 800, cy: 360, length: 135, angle: 2.1, angularSpeed: -0.95 },
       ],
+      hazardCells: ["B4", "D2", "E7", "G5"],
       spills: [
         { x: 640, y: 360, rx: 110, ry: 56, angle: 0.0 },
         { x: 315, y: 360, rx: 48, ry: 28, angle: 0.5 },
@@ -759,6 +761,7 @@
       this.patrols = [];
       this.mines = [];
       this.beams = [];
+      this.hazardCells = [];
       this.spills = [];
       this.gate = null;
       this.particles = [];
@@ -1298,6 +1301,9 @@
       }));
 
       this.spills = (data.spills || []).map((sp) => ({ ...sp }));
+      this.hazardCells = (data.hazardCells || [])
+        .map((label) => CoordinateSystem.parse(label))
+        .filter(Boolean);
 
       this.patrols = data.patrols.map((p) => ({
         ...p,
@@ -1660,6 +1666,15 @@
         const d = distToSegment(p.x, p.y, beam.cx - dx, beam.cy - dy, beam.cx + dx, beam.cy + dy);
         if (d < p.radius + 5) {
           this.damagePlayer(beam.cx, beam.cy);
+          return;
+        }
+      }
+
+      // Dangerous floor cells (reduce player lives when entered)
+      for (const hz of this.hazardCells) {
+        if (p.col === hz.col && p.row === hz.row) {
+          const pos = this.cellToWorld(hz.col, hz.row);
+          this.damagePlayer(pos.x, pos.y);
           return;
         }
       }
@@ -2049,6 +2064,7 @@
       ctx.scale(this.worldScale, this.worldScale);
 
       this.renderArenaGrid(ctx);
+      this.renderHazardCells(ctx);
       this.renderSelectedCell(ctx);
       this.renderCoolantSpills(ctx);
       this.renderRadarSweep(ctx);
@@ -2279,6 +2295,40 @@
         ctx.lineTo(cx, cy + dy * bLen);
       }
       ctx.stroke();
+    }
+
+    renderHazardCells(ctx) {
+      if (!this.hazardCells || this.hazardCells.length === 0) return;
+      const g = this.getGridMetrics();
+      const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 4.2);
+
+      for (const hz of this.hazardCells) {
+        const x = g.left + hz.col * g.cellW;
+        const y = g.top + hz.row * g.cellH;
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 93, 115, ${0.14 + pulse * 0.14})`;
+        ctx.strokeStyle = `rgba(255, 93, 115, ${0.62 + pulse * 0.3})`;
+        ctx.lineWidth = 2;
+        ctx.fillRect(x + 4, y + 4, g.cellW - 8, g.cellH - 8);
+        ctx.strokeRect(x + 4, y + 4, g.cellW - 8, g.cellH - 8);
+
+        // Diagonal warning cross lines
+        ctx.strokeStyle = "rgba(255, 93, 115, 0.25)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x + 8, y + 8);
+        ctx.lineTo(x + g.cellW - 8, y + g.cellH - 8);
+        ctx.moveTo(x + g.cellW - 8, y + 8);
+        ctx.lineTo(x + 8, y + g.cellH - 8);
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(255, 196, 204, 0.9)";
+        ctx.font = '700 9px "Cascadia Code", Consolas, monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("HAZARD", x + g.cellW * 0.5, y + g.cellH * 0.5);
+        ctx.restore();
+      }
     }
 
     renderSelectedCell(ctx) {
