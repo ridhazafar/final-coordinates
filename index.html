@@ -60,6 +60,18 @@
       <span class="clue-toast-text" id="clue-toast-text">Coordinate drift recorded.</span>
     </div>
 
+    <!-- Separate Collected Clues Panel (visible during PLAYING) -->
+    <aside id="clues-panel" class="clues-panel hidden" aria-label="Collected Golden Clues">
+      <div class="clues-panel-head">
+        <span class="clue-dot" aria-hidden="true"></span>
+        <span class="clues-panel-title">COLLECTED CLUES</span>
+        <span id="clues-panel-count" class="clues-panel-count">0/3</span>
+      </div>
+      <div id="clues-panel-list" class="clues-panel-list">
+        <p class="clues-empty">Explore the grid to recover golden clues revealing the final destination.</p>
+      </div>
+    </aside>
+
     <!-- Pause Banner (sub-flag inside PLAYING state) -->
     <div id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="panel panel-compact">

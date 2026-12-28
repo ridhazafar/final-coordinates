@@ -693,6 +693,9 @@
         clueToast: document.getElementById("clue-toast"),
         clueToastTag: document.getElementById("clue-toast-tag"),
         clueToastText: document.getElementById("clue-toast-text"),
+        cluesPanel: document.getElementById("clues-panel"),
+        cluesPanelCount: document.getElementById("clues-panel-count"),
+        cluesPanelList: document.getElementById("clues-panel-list"),
         btnMute: document.getElementById("btn-mute"),
         muteLabel: document.getElementById("mute-label"),
         btnPause: document.getElementById("btn-pause"),
@@ -926,6 +929,7 @@
 
       const playing = current === GAME_STATES.PLAYING;
       this.ui.hud.classList.toggle("hidden", !playing);
+      this.ui.cluesPanel.classList.toggle("hidden", !playing);
       this.ui.btnPause.classList.toggle("hidden", !playing);
       this.ui.pauseOverlay.classList.toggle("hidden", !(playing && this.isPaused));
       this.ui.pauseLabel.textContent = this.isPaused ? "RESUME" : "PAUSE";
@@ -1089,15 +1093,21 @@
         stridePhase: 0,
       };
 
-      this.beacons = data.beacons.map((b, i) => ({
-        x: b.x,
-        y: b.y,
-        code: b.code,
-        log: b.log || "Coordinate anomaly recorded.",
-        radius: 17,
-        collected: false,
-        pulse: i * 1.1,
-      }));
+      this.beacons = data.beacons.map((b, i) => {
+        const cell = this.worldToCell(b.x, b.y);
+        return {
+          x: b.x,
+          y: b.y,
+          col: cell.col,
+          row: cell.row,
+          cellLabel: this.cellLabel(cell.col, cell.row),
+          code: b.code,
+          log: b.log || "Coordinate anomaly recorded.",
+          radius: 17,
+          collected: false,
+          pulse: i * 1.1,
+        };
+      });
 
       this.obstacles = data.obstacles.map((o) => ({
         x: o.x,
@@ -1133,6 +1143,7 @@
         pulse: 0,
       };
 
+      this.renderCluesPanel();
       this.updateHUD();
     }
 
@@ -1391,7 +1402,10 @@
           this.spawnBurst(b.x, b.y, "#fff3b8", 10, 140);
           this.spawnClueWisp(b.x, b.y, this.gate.x, this.gate.y);
           this.addFloatingText(b.x, b.y - 24, `CLUE ${b.code} +${pts}`, "#ffd166");
-          this.showClueToast(b.code, b.log);
+          const intel = this.getDestinationIntel(b);
+          b.intel = intel;
+          this.showClueToast(b.code, intel);
+          this.renderCluesPanel();
         }
       }
 
@@ -1539,6 +1553,42 @@
         maxLife: 0.72,
         trail: [],
       });
+    }
+
+    getDestinationIntel(clue) {
+      if (!this.gate) return clue.log;
+      const destCell = this.worldToCell(this.gate.x, this.gate.y);
+      const destLabel = this.cellLabel(destCell.col, destCell.row);
+      const delta = CoordinateSystem.diff({ col: clue.col, row: clue.row }, destCell);
+      if (!delta) return `${clue.log} Target: ${destLabel}.`;
+      return `${clue.log} Airlock is ${delta.manhattan} cells ${delta.direction} (${destLabel}).`;
+    }
+
+    renderCluesPanel() {
+      if (!this.ui || !this.ui.cluesPanelList || !this.ui.cluesPanelCount) return;
+      const total = this.beacons.length;
+      const collected = this.beacons.filter((b) => b.collected);
+      this.ui.cluesPanelCount.textContent = `${collected.length}/${total}`;
+
+      if (collected.length === 0) {
+        this.ui.cluesPanelList.innerHTML =
+          '<p class="clues-empty">Explore the grid to recover golden clues revealing the final destination.</p>';
+        return;
+      }
+
+      this.ui.cluesPanelList.innerHTML = collected
+        .map(
+          (b) => `
+            <div class="clue-item">
+              <div class="clue-item-head">
+                <span>${b.code}</span>
+                <span class="clue-item-cell">${b.cellLabel}</span>
+              </div>
+              <div class="clue-item-text">${b.intel || b.log}</div>
+            </div>
+          `
+        )
+        .join("");
     }
 
     showClueToast(code, text) {
