@@ -1428,6 +1428,12 @@
       // Animate world ambience even behind MENU/end screens
       this.updateWorldEntities(dt);
       this.updateMenuPings(dt);
+      if (this.state.is(GAME_STATES.VICTORY) && Math.random() < dt * 2.2) {
+        const vx = 160 + Math.random() * (WORLD_WIDTH - 320);
+        const vy = 140 + Math.random() * (WORLD_HEIGHT - 280);
+        const color = Math.random() > 0.5 ? "#ffd166" : "#38f2ff";
+        this.spawnBurst(vx, vy, color, 16, 180);
+      }
       this.updateParticles(dt);
       this.updateEffects(dt);
       this.updateFloatingTexts(dt);
