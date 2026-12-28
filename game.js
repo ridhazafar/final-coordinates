@@ -1,0 +1,2196 @@
+/**
+ * Final Coordinates-G0650
+ * Phase 2: Accident Coordinate Research Facility Design & Visual Theme
+ * Dark navy & deep green facility palettes, glowing cyan markers, golden clues,
+ * visible dual-tier coordinate grids, atmospheric particles & smooth animations.
+ * Pure Vanilla JavaScript + HTML5 Canvas (no external engines or libraries).
+ */
+
+(() => {
+  "use strict";
+
+  /* ------------------------------------------------------------------------
+   * 1. Constants & Game State Enumeration
+   * ------------------------------------------------------------------------ */
+  const WORLD_WIDTH = 1280;
+  const WORLD_HEIGHT = 720;
+  const ARENA_MARGIN = 46;
+  const MAX_DELTA = 0.05;
+  const STORAGE_KEY_BEST = "final_coordinates_g0650_best_score";
+
+  const GAME_STATES = Object.freeze({
+    MENU: "MENU",
+    PLAYING: "PLAYING",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
+    GAME_OVER: "GAME_OVER",
+    VICTORY: "VICTORY",
+  });
+
+  const VALID_TRANSITIONS = Object.freeze({
+    [GAME_STATES.MENU]: [GAME_STATES.PLAYING],
+    [GAME_STATES.PLAYING]: [
+      GAME_STATES.MENU,
+      GAME_STATES.LEVEL_COMPLETE,
+      GAME_STATES.GAME_OVER,
+      GAME_STATES.VICTORY,
+    ],
+    [GAME_STATES.LEVEL_COMPLETE]: [GAME_STATES.PLAYING, GAME_STATES.MENU],
+    [GAME_STATES.GAME_OVER]: [GAME_STATES.PLAYING, GAME_STATES.MENU],
+    [GAME_STATES.VICTORY]: [GAME_STATES.PLAYING, GAME_STATES.MENU],
+  });
+
+  /* ------------------------------------------------------------------------
+   * 2. Facility Wing Definitions (Accident Coordinate Research Facility)
+   * ------------------------------------------------------------------------ */
+  const LEVELS = Object.freeze([
+    {
+      id: 1,
+      code: "G0650-A",
+      name: "Atrium Array",
+      parTime: 24,
+      playerStart: { x: 140, y: 360 },
+      gate: { x: 1135, y: 360, radius: 42 },
+      beacons: [
+        { x: 400, y: 200, code: "G-01", log: "Power surge hit the main array at 03:14." },
+        { x: 640, y: 525, code: "G-02", log: "Grid calibration drifted 14.2° east." },
+        { x: 890, y: 215, code: "G-03", log: "Backup beacon routed toward Wing B airlock." },
+      ],
+      obstacles: [
+        { x: 520, y: 360, radius: 34, label: "PYLON-A" },
+        { x: 760, y: 355, radius: 28, label: "PYLON-B" },
+      ],
+      patrols: [
+        { x1: 350, y1: 110, x2: 350, y2: 610, speed: 120, radius: 16, phase: 0.0 },
+        { x1: 690, y1: 140, x2: 960, y2: 560, speed: 135, radius: 17, phase: 1.4 },
+      ],
+      mines: [
+        { x: 640, y: 200, radius: 16, pulseOffset: 0.3 },
+      ],
+      beams: [],
+      spills: [
+        { x: 495, y: 405, rx: 68, ry: 34, angle: 0.25 },
+        { x: 870, y: 505, rx: 58, ry: 30, angle: -0.3 },
+      ],
+    },
+    {
+      id: 2,
+      code: "G0650-B",
+      name: "Containment Wing",
+      parTime: 30,
+      playerStart: { x: 130, y: 590 },
+      gate: { x: 1140, y: 140, radius: 42 },
+      beacons: [
+        { x: 260, y: 165, code: "C-01", log: "Coolant valve ruptured near Terminal 4." },
+        { x: 560, y: 540, code: "C-02", log: "Autonomous drones lost safe-zone lock." },
+        { x: 760, y: 195, code: "C-03", log: "Golden shards still hold the true coordinates." },
+        { x: 1005, y: 520, code: "C-04", log: "Core Vault seal responds to four keys." },
+      ],
+      obstacles: [
+        { x: 410, y: 360, radius: 38, label: "CORE-B1" },
+        { x: 865, y: 360, radius: 36, label: "CORE-B2" },
+      ],
+      patrols: [
+        { x1: 200, y1: 315, x2: 620, y2: 315, speed: 185, radius: 16, phase: 0.2 },
+        { x1: 630, y1: 425, x2: 1060, y2: 425, speed: 195, radius: 16, phase: 1.9 },
+        { x1: 640, y1: 115, x2: 640, y2: 615, speed: 155, radius: 18, phase: 0.8 },
+      ],
+      mines: [
+        { x: 470, y: 165, radius: 16, pulseOffset: 0.5 },
+        { x: 960, y: 225, radius: 16, pulseOffset: 2.1 },
+      ],
+      beams: [
+        { cx: 640, cy: 360, length: 170, angle: 0, angularSpeed: 0.72 },
+      ],
+      spills: [
+        { x: 300, y: 495, rx: 76, ry: 38, angle: -0.2 },
+        { x: 880, y: 205, rx: 64, ry: 32, angle: 0.35 },
+      ],
+    },
+    {
+      id: 3,
+      code: "G0650-C",
+      name: "Core Vault",
+      parTime: 36,
+      playerStart: { x: 125, y: 360 },
+      gate: { x: 1145, y: 360, radius: 44 },
+      beacons: [
+        { x: 315, y: 145, code: "V-01", log: "Final equation split before emergency lock." },
+        { x: 315, y: 575, code: "V-02", log: "Latitude fragment verified inside Vault." },
+        { x: 640, y: 155, code: "V-03", log: "Longitude drift stabilized at zero." },
+        { x: 640, y: 565, code: "V-04", log: "Emergency relay primed for uplink." },
+        { x: 965, y: 360, code: "V-05", log: "Final Coordinates G0650 unlocked. Exit now." },
+      ],
+      obstacles: [
+        { x: 480, y: 360, radius: 32, label: "EMIT-1" },
+        { x: 800, y: 360, radius: 32, label: "EMIT-2" },
+      ],
+      patrols: [
+        { x1: 235, y1: 110, x2: 235, y2: 610, speed: 185, radius: 16, phase: 0.1 },
+        { x1: 420, y1: 180, x2: 860, y2: 180, speed: 215, radius: 16, phase: 1.1 },
+        { x1: 860, y1: 540, x2: 420, y2: 540, speed: 215, radius: 16, phase: 2.4 },
+        { x1: 1035, y1: 125, x2: 1035, y2: 595, speed: 205, radius: 17, phase: 0.6 },
+      ],
+      mines: [
+        { x: 640, y: 360, radius: 20, pulseOffset: 0.0 },
+        { x: 375, y: 270, radius: 15, pulseOffset: 1.3 },
+        { x: 905, y: 450, radius: 15, pulseOffset: 2.6 },
+      ],
+      beams: [
+        { cx: 480, cy: 360, length: 135, angle: 0.4, angularSpeed: 0.95 },
+        { cx: 800, cy: 360, length: 135, angle: 2.1, angularSpeed: -0.95 },
+      ],
+      spills: [
+        { x: 640, y: 360, rx: 110, ry: 56, angle: 0.0 },
+        { x: 315, y: 360, rx: 48, ry: 28, angle: 0.5 },
+      ],
+    },
+  ]);
+
+  /* ------------------------------------------------------------------------
+   * 3. Game State Manager
+   * ------------------------------------------------------------------------ */
+  class StateManager {
+    constructor(initialState = GAME_STATES.MENU) {
+      this.current = initialState;
+      this.previous = null;
+      this.stateTime = 0;
+      this.listeners = new Set();
+    }
+
+    onChange(callback) {
+      this.listeners.add(callback);
+      return () => this.listeners.delete(callback);
+    }
+
+    is(state) {
+      return this.current === state;
+    }
+
+    setState(nextState, payload = {}) {
+      if (!Object.values(GAME_STATES).includes(nextState)) {
+        throw new Error(`Invalid game state: ${nextState}`);
+      }
+      if (this.current === nextState) {
+        return false;
+      }
+      const allowed = VALID_TRANSITIONS[this.current] || [];
+      if (!allowed.includes(nextState)) {
+        console.warn(`Blocked state transition: ${this.current} -> ${nextState}`);
+        return false;
+      }
+
+      this.previous = this.current;
+      this.current = nextState;
+      this.stateTime = 0;
+
+      for (const listener of this.listeners) {
+        listener(this.current, this.previous, payload);
+      }
+      return true;
+    }
+
+    tick(dt) {
+      this.stateTime += dt;
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+   * 4. Procedural Audio Effects (Zero External Assets Required)
+   * ------------------------------------------------------------------------ */
+  class AudioFX {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+    }
+
+    unlock() {
+      if (this.ctx) {
+        if (this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+        return;
+      }
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (AudioContextClass) {
+        this.ctx = new AudioContextClass();
+      }
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      return this.muted;
+    }
+
+    tone(freq, duration, type = "sine", volume = 0.08, endFreq = null, delay = 0) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime + delay;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    playClick() {
+      this.tone(520, 0.07, "triangle", 0.05, 680);
+    }
+
+    playDash() {
+      this.tone(240, 0.16, "sawtooth", 0.05, 620);
+      this.tone(180, 0.18, "triangle", 0.04, 90);
+    }
+
+    playBeacon(index) {
+      const base = 440 + index * 65;
+      this.tone(base, 0.14, "sine", 0.08, base * 1.15);
+      this.tone(base * 1.5, 0.22, "triangle", 0.06, base * 1.5, 0.07);
+    }
+
+    playGateOpen() {
+      this.tone(392, 0.22, "triangle", 0.07, 392, 0.0);
+      this.tone(523.25, 0.24, "triangle", 0.07, 523.25, 0.08);
+      this.tone(659.25, 0.34, "sine", 0.08, 659.25, 0.16);
+    }
+
+    playHit() {
+      this.tone(175, 0.24, "sawtooth", 0.1, 52);
+      this.tone(95, 0.28, "square", 0.06, 38, 0.02);
+    }
+
+    playLevelComplete() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+        this.tone(freq, 0.24, "triangle", 0.075, freq, i * 0.08);
+      });
+    }
+
+    playVictory() {
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, i) => {
+        this.tone(freq, 0.38, i % 2 === 0 ? "triangle" : "sine", 0.08, freq, i * 0.095);
+      });
+    }
+
+    playGameOver() {
+      [330, 261.63, 196, 146.83].forEach((freq, i) => {
+        this.tone(freq, 0.28, "sawtooth", 0.055, freq * 0.92, i * 0.1);
+      });
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+   * 5. Input Controller (Keyboard + Pointer/Touch Drag Steering)
+   * ------------------------------------------------------------------------ */
+  class InputHandler {
+    constructor(canvas, worldMapper) {
+      this.canvas = canvas;
+      this.worldMapper = worldMapper;
+      this.keys = new Set();
+      this.dashQueued = false;
+      this.pointerActive = false;
+      this.pointerWorld = { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
+
+      this._onKeyDown = this.handleKeyDown.bind(this);
+      this._onKeyUp = this.handleKeyUp.bind(this);
+      this._onBlur = this.clear.bind(this);
+      this._onPointerDown = this.handlePointerDown.bind(this);
+      this._onPointerMove = this.handlePointerMove.bind(this);
+      this._onPointerUp = this.handlePointerUp.bind(this);
+
+      window.addEventListener("keydown", this._onKeyDown, { passive: false });
+      window.addEventListener("keyup", this._onKeyUp);
+      window.addEventListener("blur", this._onBlur);
+      canvas.addEventListener("pointerdown", this._onPointerDown);
+      window.addEventListener("pointermove", this._onPointerMove);
+      window.addEventListener("pointerup", this._onPointerUp);
+      window.addEventListener("pointercancel", this._onPointerUp);
+    }
+
+    setActionCallback(callback) {
+      this.onGlobalKey = callback;
+    }
+
+    handleKeyDown(e) {
+      const code = e.code;
+      const movementKeys = [
+        "ArrowUp",
+        "ArrowDown",
+        "ArrowLeft",
+        "ArrowRight",
+        "Space",
+      ];
+      if (movementKeys.includes(code)) {
+        e.preventDefault();
+      }
+
+      const isRepeat = this.keys.has(code);
+      this.keys.add(code);
+
+      if (!isRepeat && (code === "Space" || code === "ShiftLeft" || code === "ShiftRight")) {
+        this.dashQueued = true;
+      }
+
+      if (!isRepeat && typeof this.onGlobalKey === "function") {
+        this.onGlobalKey(code, e);
+      }
+    }
+
+    handleKeyUp(e) {
+      this.keys.delete(e.code);
+    }
+
+    handlePointerDown(e) {
+      this.pointerActive = true;
+      this.updatePointer(e);
+    }
+
+    handlePointerMove(e) {
+      if (!this.pointerActive) return;
+      this.updatePointer(e);
+    }
+
+    handlePointerUp() {
+      this.pointerActive = false;
+    }
+
+    updatePointer(e) {
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      this.pointerWorld = this.worldMapper(sx, sy);
+    }
+
+    consumeDash() {
+      const queued = this.dashQueued;
+      this.dashQueued = false;
+      return queued;
+    }
+
+    getMoveVector(playerX, playerY) {
+      let x = 0;
+      let y = 0;
+
+      if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) x -= 1;
+      if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) x += 1;
+      if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) y -= 1;
+      if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) y += 1;
+
+      if (x === 0 && y === 0 && this.pointerActive) {
+        const dx = this.pointerWorld.x - playerX;
+        const dy = this.pointerWorld.y - playerY;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 14) {
+          x = dx / dist;
+          y = dy / dist;
+        }
+      } else {
+        const len = Math.hypot(x, y);
+        if (len > 1) {
+          x /= len;
+          y /= len;
+        }
+      }
+
+      return { x, y };
+    }
+
+    clear() {
+      this.keys.clear();
+      this.dashQueued = false;
+      this.pointerActive = false;
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+   * 6. Utility Helpers
+   * ------------------------------------------------------------------------ */
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  function lerpAngle(current, target, amount) {
+    let diff = target - current;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    return current + diff * clamp(amount, 0, 1);
+  }
+
+  function formatTime(seconds) {
+    const safe = Math.max(0, Math.floor(seconds));
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function formatScore(value) {
+    return String(Math.max(0, Math.floor(value))).padStart(4, "0");
+  }
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+    const t = clamp(((px - x1) * dx + (py - y1) * dy) / lenSq, 0, 1);
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  function readBestScore() {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY_BEST);
+      const parsed = Number.parseInt(raw || "0", 10);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function writeBestScore(score) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY_BEST, String(Math.floor(score)));
+    } catch {
+      // Ignore storage errors (e.g. restricted private/file modes)
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+   * 7. Main Game Controller
+   * ------------------------------------------------------------------------ */
+  class FinalCoordinatesGame {
+    constructor() {
+      this.canvas = document.getElementById("game-canvas");
+      this.ctx = this.canvas.getContext("2d");
+
+      this.state = new StateManager(GAME_STATES.MENU);
+      this.audio = new AudioFX();
+
+      // Viewport & coordinate projection (updated on resize)
+      this.viewWidth = window.innerWidth;
+      this.viewHeight = window.innerHeight;
+      this.dpr = 1;
+      this.worldScale = 1;
+      this.offsetX = 0;
+      this.offsetY = 0;
+
+      this.input = new InputHandler(this.canvas, (sx, sy) => this.screenToWorld(sx, sy));
+      this.input.setActionCallback((code) => this.handleGlobalKey(code));
+
+      // Game progression data
+      this.levelIndex = 0;
+      this.score = 0;
+      this.bestScore = readBestScore();
+      this.totalRunTime = 0;
+      this.levelTime = 0;
+      this.lastTimeBonus = 0;
+      this.isPaused = false;
+      this.elapsed = 0;
+      this.shakeTime = 0;
+      this.shakeIntensity = 0;
+      this.radarAngle = 0;
+
+      // Active entities
+      this.player = null;
+      this.beacons = [];
+      this.obstacles = [];
+      this.patrols = [];
+      this.mines = [];
+      this.beams = [];
+      this.spills = [];
+      this.gate = null;
+      this.particles = [];
+      this.rings = [];
+      this.afterimages = [];
+      this.wisps = [];
+      this.floatingTexts = [];
+      this.toastTimer = 0;
+      this.stars = this.createStarfield(110);
+      this.motes = this.createFacilityMotes(48);
+      this.mistClouds = this.createMistClouds(6);
+
+      // Loop tracking
+      this.lastFrameTs = 0;
+      this.rafId = null;
+
+      // Bind DOM elements & events
+      this.cacheUI();
+      this.bindUI();
+      this.state.onChange((next, prev, payload) => this.handleStateChange(next, prev, payload));
+
+      // Load initial sector backdrop for live menu canvas
+      this.loadLevel(0, true);
+      this.updateHUD();
+      this.syncOverlays();
+      this.resizeCanvas();
+
+      window.addEventListener("resize", () => this.resizeCanvas());
+      if (typeof ResizeObserver !== "undefined") {
+        this.resizeObserver = new ResizeObserver(() => this.resizeCanvas());
+        this.resizeObserver.observe(document.getElementById("game-shell"));
+      }
+
+      this.lastFrameTs = performance.now();
+      this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+    }
+
+    cacheUI() {
+      this.ui = {
+        hud: document.getElementById("hud"),
+        hudSector: document.getElementById("hud-sector"),
+        hudBeacons: document.getElementById("hud-beacons"),
+        hudHull: document.getElementById("hud-hull"),
+        hudScore: document.getElementById("hud-score"),
+        hudTime: document.getElementById("hud-time"),
+        clueToast: document.getElementById("clue-toast"),
+        clueToastTag: document.getElementById("clue-toast-tag"),
+        clueToastText: document.getElementById("clue-toast-text"),
+        btnMute: document.getElementById("btn-mute"),
+        muteLabel: document.getElementById("mute-label"),
+        btnPause: document.getElementById("btn-pause"),
+        pauseLabel: document.getElementById("pause-label"),
+        pauseOverlay: document.getElementById("pause-overlay"),
+
+        overlays: {
+          [GAME_STATES.MENU]: document.getElementById("overlay-menu"),
+          [GAME_STATES.LEVEL_COMPLETE]: document.getElementById("overlay-level-complete"),
+          [GAME_STATES.GAME_OVER]: document.getElementById("overlay-game-over"),
+          [GAME_STATES.VICTORY]: document.getElementById("overlay-victory"),
+        },
+
+        menuBestScore: document.getElementById("menu-best-score"),
+        menuSectorCount: document.getElementById("menu-sector-count"),
+
+        lcSectorNum: document.getElementById("lc-sector-num"),
+        lcSubtitle: document.getElementById("lc-subtitle"),
+        lcTime: document.getElementById("lc-time"),
+        lcBonus: document.getElementById("lc-bonus"),
+        lcScore: document.getElementById("lc-score"),
+
+        goSector: document.getElementById("go-sector"),
+        goScore: document.getElementById("go-score"),
+        goBest: document.getElementById("go-best"),
+
+        vicScore: document.getElementById("vic-score"),
+        vicTime: document.getElementById("vic-time"),
+        vicBest: document.getElementById("vic-best"),
+      };
+
+      this.ui.menuSectorCount.textContent = String(LEVELS.length).padStart(2, "0");
+      this.ui.menuBestScore.textContent = formatScore(this.bestScore);
+    }
+
+    bindUI() {
+      const click = (id, fn) => {
+        document.getElementById(id).addEventListener("click", () => {
+          this.audio.unlock();
+          this.audio.playClick();
+          fn();
+        });
+      };
+
+      click("btn-start", () => this.startNewGame());
+      click("btn-next-level", () => this.startNextLevel());
+      click("btn-lc-menu", () => this.goToMenu());
+      click("btn-retry-level", () => this.retryCurrentLevel());
+      click("btn-restart-all", () => this.startNewGame());
+      click("btn-play-again", () => this.startNewGame());
+      click("btn-vic-menu", () => this.goToMenu());
+      click("btn-resume", () => this.setPaused(false));
+      click("btn-pause-menu", () => this.goToMenu());
+
+      this.ui.btnPause.addEventListener("click", () => {
+        this.audio.unlock();
+        this.audio.playClick();
+        if (this.state.is(GAME_STATES.PLAYING)) {
+          this.setPaused(!this.isPaused);
+        }
+      });
+
+      this.ui.btnMute.addEventListener("click", () => {
+        this.audio.unlock();
+        const muted = this.audio.toggleMute();
+        this.ui.btnMute.setAttribute("aria-pressed", String(muted));
+        this.ui.muteLabel.textContent = muted ? "SFX OFF" : "SFX ON";
+        if (!muted) this.audio.playClick();
+      });
+    }
+
+    handleGlobalKey(code, event) {
+      this.audio.unlock();
+
+      if (code === "KeyM") {
+        const muted = this.audio.toggleMute();
+        this.ui.btnMute.setAttribute("aria-pressed", String(muted));
+        this.ui.muteLabel.textContent = muted ? "SFX OFF" : "SFX ON";
+        return;
+      }
+
+      if (this.state.is(GAME_STATES.PLAYING)) {
+        if (code === "KeyP" || code === "Escape") {
+          this.setPaused(!this.isPaused);
+        }
+        return;
+      }
+
+      if (event && event.target && event.target.tagName === "BUTTON") {
+        if (code === "Enter") return;
+      }
+
+      if (code === "Enter" || code === "Space") {
+        if (this.state.is(GAME_STATES.MENU)) {
+          this.audio.playClick();
+          this.startNewGame();
+        } else if (this.state.is(GAME_STATES.LEVEL_COMPLETE)) {
+          this.audio.playClick();
+          this.startNextLevel();
+        } else if (this.state.is(GAME_STATES.GAME_OVER)) {
+          this.audio.playClick();
+          this.retryCurrentLevel();
+        } else if (this.state.is(GAME_STATES.VICTORY)) {
+          this.audio.playClick();
+          this.startNewGame();
+        }
+      }
+    }
+
+    /* ------------------------------------------------------------------------
+     * Responsive Canvas Setup & Coordinate Projection
+     * ------------------------------------------------------------------------ */
+    resizeCanvas() {
+      const shell = document.getElementById("game-shell");
+      const rect = shell.getBoundingClientRect();
+      this.viewWidth = Math.max(320, Math.floor(rect.width));
+      this.viewHeight = Math.max(240, Math.floor(rect.height));
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      this.canvas.width = Math.round(this.viewWidth * this.dpr);
+      this.canvas.height = Math.round(this.viewHeight * this.dpr);
+      this.canvas.style.width = `${this.viewWidth}px`;
+      this.canvas.style.height = `${this.viewHeight}px`;
+
+      const scaleX = this.viewWidth / WORLD_WIDTH;
+      const scaleY = this.viewHeight / WORLD_HEIGHT;
+      this.worldScale = Math.min(scaleX, scaleY);
+      this.offsetX = (this.viewWidth - WORLD_WIDTH * this.worldScale) * 0.5;
+      this.offsetY = (this.viewHeight - WORLD_HEIGHT * this.worldScale) * 0.5;
+    }
+
+    screenToWorld(sx, sy) {
+      return {
+        x: (sx - this.offsetX) / this.worldScale,
+        y: (sy - this.offsetY) / this.worldScale,
+      };
+    }
+
+    /* ------------------------------------------------------------------------
+     * State Transitions & Progression Actions
+     * ------------------------------------------------------------------------ */
+    startNewGame() {
+      this.score = 0;
+      this.totalRunTime = 0;
+      this.levelIndex = 0;
+      this.isPaused = false;
+      this.loadLevel(0, false);
+      this.input.clear();
+      this.state.setState(GAME_STATES.PLAYING, { reason: "new_game" });
+    }
+
+    startNextLevel() {
+      if (!this.state.is(GAME_STATES.LEVEL_COMPLETE)) return;
+      if (this.levelIndex + 1 < LEVELS.length) {
+        this.levelIndex += 1;
+        this.isPaused = false;
+        this.loadLevel(this.levelIndex, false);
+        this.input.clear();
+        this.state.setState(GAME_STATES.PLAYING, { reason: "next_level" });
+      } else {
+        this.startNewGame();
+      }
+    }
+
+    retryCurrentLevel() {
+      if (!this.state.is(GAME_STATES.GAME_OVER)) return;
+      this.isPaused = false;
+      this.loadLevel(this.levelIndex, false);
+      this.input.clear();
+      this.state.setState(GAME_STATES.PLAYING, { reason: "retry_level" });
+    }
+
+    goToMenu() {
+      this.isPaused = false;
+      this.input.clear();
+      this.loadLevel(0, true);
+      this.state.setState(GAME_STATES.MENU, { reason: "menu" });
+    }
+
+    setPaused(paused) {
+      if (!this.state.is(GAME_STATES.PLAYING)) return;
+      this.isPaused = paused;
+      this.ui.pauseOverlay.classList.toggle("hidden", !paused);
+      this.ui.pauseLabel.textContent = paused ? "RESUME" : "PAUSE";
+      if (paused) this.input.clear();
+    }
+
+    handleStateChange(next) {
+      if (next !== GAME_STATES.PLAYING) {
+        this.isPaused = false;
+        this.input.clear();
+      }
+      this.updateBestScore();
+      this.updateHUD();
+      this.syncOverlays();
+    }
+
+    syncOverlays() {
+      const current = this.state.current;
+      for (const [key, element] of Object.entries(this.ui.overlays)) {
+        element.classList.toggle("hidden", key !== current);
+      }
+
+      const playing = current === GAME_STATES.PLAYING;
+      this.ui.hud.classList.toggle("hidden", !playing);
+      this.ui.btnPause.classList.toggle("hidden", !playing);
+      this.ui.pauseOverlay.classList.toggle("hidden", !(playing && this.isPaused));
+      this.ui.pauseLabel.textContent = this.isPaused ? "RESUME" : "PAUSE";
+      if (!playing) {
+        this.toastTimer = 0;
+        this.ui.clueToast.classList.add("hidden");
+      }
+
+      this.ui.menuBestScore.textContent = formatScore(this.bestScore);
+
+      if (current === GAME_STATES.LEVEL_COMPLETE) {
+        const lvl = LEVELS[this.levelIndex];
+        this.ui.lcSectorNum.textContent = String(lvl.id).padStart(2, "0");
+        this.ui.lcSubtitle.textContent = `${lvl.name} (${lvl.code}) cleared. Extraction locked for next sector.`;
+        this.ui.lcTime.textContent = formatTime(this.levelTime);
+        this.ui.lcBonus.textContent = `+${this.lastTimeBonus}`;
+        this.ui.lcScore.textContent = formatScore(this.score);
+      } else if (current === GAME_STATES.GAME_OVER) {
+        this.ui.goSector.textContent = `${String(this.levelIndex + 1).padStart(2, "0")}/${String(LEVELS.length).padStart(2, "0")}`;
+        this.ui.goScore.textContent = formatScore(this.score);
+        this.ui.goBest.textContent = formatScore(this.bestScore);
+      } else if (current === GAME_STATES.VICTORY) {
+        this.ui.vicScore.textContent = formatScore(this.score);
+        this.ui.vicTime.textContent = formatTime(this.totalRunTime);
+        this.ui.vicBest.textContent = formatScore(this.bestScore);
+      }
+    }
+
+    updateBestScore() {
+      if (this.score > this.bestScore) {
+        this.bestScore = Math.floor(this.score);
+        writeBestScore(this.bestScore);
+      }
+    }
+
+    /* ------------------------------------------------------------------------
+     * Sector & Entity Initialization
+     * ------------------------------------------------------------------------ */
+    createStarfield(count) {
+      const stars = [];
+      for (let i = 0; i < count; i += 1) {
+        const roll = Math.random();
+        stars.push({
+          x: Math.random(),
+          y: Math.random(),
+          size: 0.7 + Math.random() * 1.9,
+          speed: 0.003 + Math.random() * 0.011,
+          alpha: 0.22 + Math.random() * 0.58,
+          tint: roll > 0.72 ? "#38f2ff" : roll > 0.5 ? "#57f2c2" : "#cdeeff",
+        });
+      }
+      return stars;
+    }
+
+    createFacilityMotes(count) {
+      const motes = [];
+      for (let i = 0; i < count; i += 1) {
+        const isGold = i % 3 === 0;
+        motes.push({
+          x: Math.random() * WORLD_WIDTH,
+          y: Math.random() * WORLD_HEIGHT,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -6 - Math.random() * 14,
+          size: 1.5 + Math.random() * 2.4,
+          phase: Math.random() * Math.PI * 2,
+          color: isGold ? "#ffd166" : "#38f2ff",
+          alpha: isGold ? 0.5 : 0.34,
+        });
+      }
+      return motes;
+    }
+
+    createMistClouds(count) {
+      const clouds = [];
+      for (let i = 0; i < count; i += 1) {
+        clouds.push({
+          x: Math.random(),
+          y: Math.random(),
+          rx: 0.22 + Math.random() * 0.22,
+          speed: 0.004 + Math.random() * 0.006,
+          phase: Math.random() * Math.PI * 2,
+          hue: i % 2 === 0 ? "rgba(11, 66, 56, 0.24)" : "rgba(12, 48, 72, 0.22)",
+        });
+      }
+      return clouds;
+    }
+
+    loadLevel(index, keepPreview) {
+      const data = LEVELS[clamp(index, 0, LEVELS.length - 1)];
+      this.levelTime = 0;
+      this.particles = [];
+      this.rings = [];
+      this.afterimages = [];
+      this.wisps = [];
+      this.floatingTexts = [];
+      this.toastTimer = 0;
+      if (this.ui && this.ui.clueToast) {
+        this.ui.clueToast.classList.add("hidden");
+      }
+
+      this.player = {
+        x: data.playerStart.x,
+        y: data.playerStart.y,
+        vx: 0,
+        vy: 0,
+        angle: 0,
+        radius: 15,
+        hull: 3,
+        maxHull: 3,
+        invulnTimer: keepPreview ? 0 : 0.8,
+        dashTimer: 0,
+        dashCooldown: 0,
+        trailTimer: 0,
+        ghostTimer: 0,
+      };
+
+      this.beacons = data.beacons.map((b, i) => ({
+        x: b.x,
+        y: b.y,
+        code: b.code,
+        log: b.log || "Coordinate anomaly recorded.",
+        radius: 17,
+        collected: false,
+        pulse: i * 1.1,
+      }));
+
+      this.obstacles = data.obstacles.map((o) => ({
+        x: o.x,
+        y: o.y,
+        radius: o.radius,
+        label: o.label || "NODE",
+      }));
+
+      this.spills = (data.spills || []).map((sp) => ({ ...sp }));
+
+      this.patrols = data.patrols.map((p) => ({
+        ...p,
+        t: p.phase,
+        x: p.x1,
+        y: p.y1,
+      }));
+
+      this.mines = data.mines.map((m) => ({
+        ...m,
+        phase: m.pulseOffset,
+      }));
+
+      this.beams = data.beams.map((beam) => ({
+        ...beam,
+        currentAngle: beam.angle,
+      }));
+
+      this.gate = {
+        x: data.gate.x,
+        y: data.gate.y,
+        radius: data.gate.radius,
+        open: false,
+        pulse: 0,
+      };
+
+      this.updateHUD();
+    }
+
+    /* ------------------------------------------------------------------------
+     * Main Loop
+     * ------------------------------------------------------------------------ */
+    loop(timestamp) {
+      const rawDt = (timestamp - this.lastFrameTs) / 1000;
+      this.lastFrameTs = timestamp;
+      const dt = Math.min(Math.max(rawDt, 0), MAX_DELTA);
+
+      this.update(dt);
+      this.render();
+
+      this.rafId = requestAnimationFrame((ts) => this.loop(ts));
+    }
+
+    update(dt) {
+      this.elapsed += dt;
+      this.radarAngle = (this.radarAngle + dt * 0.65) % (Math.PI * 2);
+      this.state.tick(dt);
+
+      // Gentle ambient star drift & deep green mist on all screens
+      for (const s of this.stars) {
+        s.x -= s.speed * dt;
+        if (s.x < 0) {
+          s.x = 1;
+          s.y = Math.random();
+        }
+      }
+
+      for (const c of this.mistClouds) {
+        c.x += c.speed * dt;
+        if (c.x > 1.35) {
+          c.x = -0.35;
+          c.y = Math.random();
+        }
+      }
+
+      for (const m of this.motes) {
+        m.phase += dt * 1.8;
+        m.x += (m.vx + Math.sin(m.phase) * 8) * dt;
+        m.y += m.vy * dt;
+        if (m.y < -10) {
+          m.y = WORLD_HEIGHT + 10;
+          m.x = Math.random() * WORLD_WIDTH;
+        }
+        if (m.x < -10) m.x = WORLD_WIDTH + 10;
+        if (m.x > WORLD_WIDTH + 10) m.x = -10;
+      }
+
+      if (this.toastTimer > 0) {
+        this.toastTimer = Math.max(0, this.toastTimer - dt);
+        if (this.toastTimer === 0) {
+          this.ui.clueToast.classList.add("hidden");
+        }
+      }
+
+      if (this.shakeTime > 0) {
+        this.shakeTime = Math.max(0, this.shakeTime - dt);
+      }
+
+      // Animate world ambience even behind MENU/end screens
+      this.updateWorldEntities(dt);
+      this.updateParticles(dt);
+      this.updateEffects(dt);
+      this.updateFloatingTexts(dt);
+
+      if (!this.state.is(GAME_STATES.PLAYING) || this.isPaused) {
+        return;
+      }
+
+      this.levelTime += dt;
+      this.totalRunTime += dt;
+      this.updatePlayer(dt);
+      this.checkCollisions();
+      this.updateHUD();
+    }
+
+    updateWorldEntities(dt) {
+      for (const b of this.beacons) {
+        b.pulse += dt * 3.2;
+      }
+
+      for (const p of this.patrols) {
+        const dx = p.x2 - p.x1;
+        const dy = p.y2 - p.y1;
+        const dist = Math.max(1, Math.hypot(dx, dy));
+        p.t += (p.speed / dist) * dt;
+        const wave = 0.5 - 0.5 * Math.cos(p.t * Math.PI);
+        p.x = p.x1 + dx * wave;
+        p.y = p.y1 + dy * wave;
+      }
+
+      for (const m of this.mines) {
+        m.phase += dt * 2.8;
+      }
+
+      for (const beam of this.beams) {
+        beam.currentAngle += beam.angularSpeed * dt;
+      }
+
+      if (this.gate) {
+        this.gate.pulse += dt * (this.gate.open ? 4.2 : 1.6);
+      }
+    }
+
+    updatePlayer(dt) {
+      const p = this.player;
+      const move = this.input.getMoveVector(p.x, p.y);
+
+      p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+      p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+      p.dashTimer = Math.max(0, p.dashTimer - dt);
+
+      // Dash boost trigger
+      if (this.input.consumeDash() && p.dashCooldown <= 0) {
+        let dirX = move.x;
+        let dirY = move.y;
+        if (dirX === 0 && dirY === 0) {
+          dirX = Math.cos(p.angle);
+          dirY = Math.sin(p.angle);
+        }
+        p.vx = dirX * 670;
+        p.vy = dirY * 670;
+        p.dashTimer = 0.18;
+        p.dashCooldown = 1.05;
+        p.invulnTimer = Math.max(p.invulnTimer, 0.22);
+        this.audio.playDash();
+        this.addShake(0.1, 4);
+        this.spawnRing(p.x, p.y, "#38f2ff", 14, 74, 0.34, 3);
+        this.spawnBurst(p.x, p.y, "#38f2ff", 14, 210);
+      }
+
+      // Smooth responsive acceleration + damping
+      const accel = p.dashTimer > 0 ? 320 : 1850;
+      p.vx += move.x * accel * dt;
+      p.vy += move.y * accel * dt;
+
+      const damping = p.dashTimer > 0 ? 0.96 : 0.002;
+      if (p.dashTimer <= 0) {
+        const factor = Math.pow(damping, dt);
+        p.vx *= factor;
+        p.vy *= factor;
+      }
+
+      const maxSpeed = p.dashTimer > 0 ? 720 : 345;
+      const speed = Math.hypot(p.vx, p.vy);
+      if (speed > maxSpeed) {
+        p.vx = (p.vx / speed) * maxSpeed;
+        p.vy = (p.vy / speed) * maxSpeed;
+      }
+
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      // Arena containment
+      const minX = ARENA_MARGIN + p.radius;
+      const maxX = WORLD_WIDTH - ARENA_MARGIN - p.radius;
+      const minY = ARENA_MARGIN + p.radius + 14;
+      const maxY = WORLD_HEIGHT - ARENA_MARGIN - p.radius;
+
+      if (p.x < minX) {
+        p.x = minX;
+        p.vx = Math.abs(p.vx) * 0.35;
+      } else if (p.x > maxX) {
+        p.x = maxX;
+        p.vx = -Math.abs(p.vx) * 0.35;
+      }
+
+      if (p.y < minY) {
+        p.y = minY;
+        p.vy = Math.abs(p.vy) * 0.35;
+      } else if (p.y > maxY) {
+        p.y = maxY;
+        p.vy = -Math.abs(p.vy) * 0.35;
+      }
+
+      // Solid obstacle bounce resolution
+      for (const obs of this.obstacles) {
+        const dx = p.x - obs.x;
+        const dy = p.y - obs.y;
+        const dist = Math.hypot(dx, dy);
+        const minDist = p.radius + obs.radius;
+        if (dist < minDist && dist > 0.0001) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          p.x = obs.x + nx * minDist;
+          p.y = obs.y + ny * minDist;
+          const dot = p.vx * nx + p.vy * ny;
+          if (dot < 0) {
+            p.vx -= 1.45 * dot * nx;
+            p.vy -= 1.45 * dot * ny;
+          }
+        }
+      }
+
+      // Smooth heading angle interpolation toward travel vector
+      if (speed > 18) {
+        p.angle = lerpAngle(p.angle, Math.atan2(p.vy, p.vx), 1 - Math.exp(-14 * dt));
+      }
+
+      // Smooth dash afterimages
+      p.ghostTimer -= dt;
+      if (p.dashTimer > 0 && p.ghostTimer <= 0) {
+        p.ghostTimer = 0.032;
+        this.afterimages.push({
+          x: p.x,
+          y: p.y,
+          angle: p.angle,
+          life: 0.28,
+          maxLife: 0.28,
+        });
+      }
+
+      // Thruster trail particles
+      p.trailTimer -= dt;
+      if ((speed > 35 || p.dashTimer > 0) && p.trailTimer <= 0) {
+        p.trailTimer = p.dashTimer > 0 ? 0.015 : 0.032;
+        const tailX = p.x - Math.cos(p.angle) * (p.radius + 3);
+        const tailY = p.y - Math.sin(p.angle) * (p.radius + 3);
+        this.particles.push({
+          x: tailX + (Math.random() - 0.5) * 4,
+          y: tailY + (Math.random() - 0.5) * 4,
+          vx: -Math.cos(p.angle) * 60 + (Math.random() - 0.5) * 35,
+          vy: -Math.sin(p.angle) * 60 + (Math.random() - 0.5) * 35,
+          life: p.dashTimer > 0 ? 0.3 : 0.24,
+          maxLife: p.dashTimer > 0 ? 0.3 : 0.24,
+          size: p.dashTimer > 0 ? 5.2 : 3.2,
+          color: p.dashTimer > 0 ? "#ffd166" : "#38f2ff",
+        });
+      }
+    }
+
+    checkCollisions() {
+      const p = this.player;
+
+      // 1. Golden coordinate clues
+      let lockedCount = 0;
+      for (const b of this.beacons) {
+        if (b.collected) {
+          lockedCount += 1;
+          continue;
+        }
+        const dist = Math.hypot(p.x - b.x, p.y - b.y);
+        if (dist <= p.radius + b.radius + 8) {
+          b.collected = true;
+          lockedCount += 1;
+          const pts = 150;
+          this.score += pts;
+          this.audio.playBeacon(lockedCount);
+          this.spawnRing(b.x, b.y, "#ffd166", 12, 92, 0.52, 3.2);
+          this.spawnRing(b.x, b.y, "#38f2ff", 8, 60, 0.4, 2);
+          this.spawnBurst(b.x, b.y, "#ffd166", 20, 240);
+          this.spawnBurst(b.x, b.y, "#fff3b8", 10, 140);
+          this.spawnClueWisp(b.x, b.y, this.gate.x, this.gate.y);
+          this.addFloatingText(b.x, b.y - 24, `CLUE ${b.code} +${pts}`, "#ffd166");
+          this.showClueToast(b.code, b.log);
+        }
+      }
+
+      // Open extraction airlock when all golden clues are recovered
+      if (!this.gate.open && lockedCount === this.beacons.length) {
+        this.gate.open = true;
+        this.audio.playGateOpen();
+        this.addShake(0.16, 5);
+        this.spawnRing(this.gate.x, this.gate.y, "#ffd166", 20, 130, 0.7, 4);
+        this.spawnRing(this.gate.x, this.gate.y, "#38f2ff", 14, 96, 0.55, 2.5);
+        this.spawnBurst(this.gate.x, this.gate.y, "#ffd166", 34, 270);
+        this.addFloatingText(this.gate.x, this.gate.y - 54, "AIRLOCK UNSEALED", "#38f2ff");
+      }
+
+      // 2. Extraction gate completion check
+      if (this.gate.open) {
+        const distGate = Math.hypot(p.x - this.gate.x, p.y - this.gate.y);
+        if (distGate <= this.gate.radius + p.radius * 0.45) {
+          this.completeCurrentLevel();
+          return;
+        }
+      }
+
+      // 3. Hazards (only when not invulnerable)
+      if (p.invulnTimer > 0) return;
+
+      for (const patrol of this.patrols) {
+        if (Math.hypot(p.x - patrol.x, p.y - patrol.y) < p.radius + patrol.radius - 2) {
+          this.damagePlayer(patrol.x, patrol.y);
+          return;
+        }
+      }
+
+      for (const mine of this.mines) {
+        if (Math.hypot(p.x - mine.x, p.y - mine.y) < p.radius + mine.radius - 2) {
+          this.damagePlayer(mine.x, mine.y);
+          return;
+        }
+      }
+
+      for (const beam of this.beams) {
+        const dx = Math.cos(beam.currentAngle) * beam.length;
+        const dy = Math.sin(beam.currentAngle) * beam.length;
+        const d = distToSegment(p.x, p.y, beam.cx - dx, beam.cy - dy, beam.cx + dx, beam.cy + dy);
+        if (d < p.radius + 5) {
+          this.damagePlayer(beam.cx, beam.cy);
+          return;
+        }
+      }
+    }
+
+    damagePlayer(srcX, srcY) {
+      const p = this.player;
+      p.hull -= 1;
+      p.invulnTimer = 1.45;
+      this.audio.playHit();
+      this.addShake(0.28, 10);
+      this.spawnRing(p.x, p.y, "#ff5d73", 12, 88, 0.42, 3.5);
+      this.spawnBurst(p.x, p.y, "#ff5d73", 28, 280);
+      this.addFloatingText(p.x, p.y - 28, "HULL HIT!", "#ff5d73");
+
+      // Knockback impulse away from hazard source
+      const dx = p.x - srcX;
+      const dy = p.y - srcY;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      p.vx = (dx / len) * 320;
+      p.vy = (dy / len) * 320;
+
+      if (p.hull <= 0) {
+        this.updateBestScore();
+        this.audio.playGameOver();
+        this.state.setState(GAME_STATES.GAME_OVER, {
+          sector: this.levelIndex + 1,
+          score: this.score,
+        });
+      }
+    }
+
+    completeCurrentLevel() {
+      const lvl = LEVELS[this.levelIndex];
+      const timeBonus = Math.max(0, Math.round((lvl.parTime - this.levelTime) * 18));
+      const hullBonus = this.player.hull * 100;
+      this.lastTimeBonus = timeBonus + hullBonus;
+      this.score += this.lastTimeBonus;
+      this.updateBestScore();
+      this.spawnBurst(this.gate.x, this.gate.y, "#ffd166", 42, 320);
+
+      if (this.levelIndex + 1 >= LEVELS.length) {
+        this.audio.playVictory();
+        this.state.setState(GAME_STATES.VICTORY, { score: this.score });
+      } else {
+        this.audio.playLevelComplete();
+        this.state.setState(GAME_STATES.LEVEL_COMPLETE, {
+          sector: lvl.id,
+          bonus: this.lastTimeBonus,
+        });
+      }
+    }
+
+    addShake(duration, intensity) {
+      this.shakeTime = Math.max(this.shakeTime, duration);
+      this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+    }
+
+    spawnBurst(x, y, color, count, maxSpeed) {
+      for (let i = 0; i < count; i += 1) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+        const speed = maxSpeed * (0.28 + Math.random() * 0.72);
+        const life = 0.35 + Math.random() * 0.4;
+        this.particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life,
+          maxLife: life,
+          size: 2.4 + Math.random() * 3.4,
+          color,
+        });
+      }
+    }
+
+    spawnRing(x, y, color, startR, endR, duration, lineWidth = 2.5) {
+      this.rings.push({
+        x,
+        y,
+        color,
+        startR,
+        endR,
+        life: duration,
+        maxLife: duration,
+        lineWidth,
+      });
+    }
+
+    spawnClueWisp(sx, sy, tx, ty) {
+      this.wisps.push({
+        sx,
+        sy,
+        tx,
+        ty,
+        cx: (sx + tx) * 0.5 + (Math.random() - 0.5) * 140,
+        cy: (sy + ty) * 0.5 - 90 + (Math.random() - 0.5) * 90,
+        life: 0.72,
+        maxLife: 0.72,
+        trail: [],
+      });
+    }
+
+    showClueToast(code, text) {
+      this.ui.clueToastTag.textContent = `LOG ${code}`;
+      this.ui.clueToastText.textContent = text;
+      this.ui.clueToast.classList.remove("hidden");
+      this.toastTimer = 4.2;
+    }
+
+    addFloatingText(x, y, text, color) {
+      this.floatingTexts.push({
+        x,
+        y,
+        text,
+        color,
+        life: 1.05,
+        maxLife: 1.05,
+      });
+    }
+
+    updateParticles(dt) {
+      for (let i = this.particles.length - 1; i >= 0; i -= 1) {
+        const pt = this.particles[i];
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          this.particles.splice(i, 1);
+          continue;
+        }
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= Math.pow(0.18, dt);
+        pt.vy *= Math.pow(0.18, dt);
+      }
+    }
+
+    updateEffects(dt) {
+      for (let i = this.rings.length - 1; i >= 0; i -= 1) {
+        const r = this.rings[i];
+        r.life -= dt;
+        if (r.life <= 0) this.rings.splice(i, 1);
+      }
+
+      for (let i = this.afterimages.length - 1; i >= 0; i -= 1) {
+        const g = this.afterimages[i];
+        g.life -= dt;
+        if (g.life <= 0) this.afterimages.splice(i, 1);
+      }
+
+      for (let i = this.wisps.length - 1; i >= 0; i -= 1) {
+        const w = this.wisps[i];
+        w.life -= dt;
+        if (w.life <= 0) {
+          this.spawnRing(w.tx, w.ty, "#ffd166", 10, 48, 0.35, 2.2);
+          this.wisps.splice(i, 1);
+          continue;
+        }
+        const t = 1 - w.life / w.maxLife;
+        const ease = 1 - Math.pow(1 - t, 3);
+        const u = 1 - ease;
+        const x = u * u * w.sx + 2 * u * ease * w.cx + ease * ease * w.tx;
+        const y = u * u * w.sy + 2 * u * ease * w.cy + ease * ease * w.ty;
+        w.trail.push({ x, y });
+        if (w.trail.length > 14) w.trail.shift();
+      }
+    }
+
+    updateFloatingTexts(dt) {
+      for (let i = this.floatingTexts.length - 1; i >= 0; i -= 1) {
+        const ft = this.floatingTexts[i];
+        ft.life -= dt;
+        if (ft.life <= 0) {
+          this.floatingTexts.splice(i, 1);
+          continue;
+        }
+        ft.y -= 36 * dt;
+      }
+    }
+
+    updateHUD() {
+      const total = this.beacons.length;
+      const locked = this.beacons.filter((b) => b.collected).length;
+      this.ui.hudSector.textContent = `${String(this.levelIndex + 1).padStart(2, "0")}/${String(LEVELS.length).padStart(2, "0")}`;
+      this.ui.hudBeacons.textContent = `${locked}/${total}`;
+      this.ui.hudScore.textContent = formatScore(this.score);
+      this.ui.hudTime.textContent = formatTime(this.levelTime);
+
+      const pips = this.ui.hudHull.querySelectorAll(".pip");
+      pips.forEach((pip, idx) => {
+        pip.classList.toggle("lost", !this.player || idx >= this.player.hull);
+      });
+    }
+
+    /* ------------------------------------------------------------------------
+     * Rendering Pipeline (DPR-Scaled Full-Bleed Canvas + Logical World Field)
+     * ------------------------------------------------------------------------ */
+    render() {
+      const ctx = this.ctx;
+      ctx.save();
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+      // 1. Full-viewport deep-space backdrop & stars
+      this.renderBackdrop(ctx);
+
+      // 2. Camera transform to centered logical 1280x720 coordinate sector
+      let shakeX = 0;
+      let shakeY = 0;
+      if (this.shakeTime > 0) {
+        const mag = this.shakeIntensity * (this.shakeTime / 0.28);
+        shakeX = (Math.random() - 0.5) * mag * 2;
+        shakeY = (Math.random() - 0.5) * mag * 2;
+      }
+
+      ctx.save();
+      ctx.translate(this.offsetX + shakeX, this.offsetY + shakeY);
+      ctx.scale(this.worldScale, this.worldScale);
+
+      this.renderArenaGrid(ctx);
+      this.renderCoolantSpills(ctx);
+      this.renderRadarSweep(ctx);
+      this.renderTargetVector(ctx);
+      this.renderGate(ctx);
+      this.renderObstacles(ctx);
+      this.renderBeacons(ctx);
+      this.renderBeams(ctx);
+      this.renderMines(ctx);
+      this.renderPatrols(ctx);
+      this.renderAfterimages(ctx);
+      this.renderPlayer(ctx);
+      this.renderFacilityMotes(ctx);
+      this.renderWisps(ctx);
+      this.renderRings(ctx);
+      this.renderParticles(ctx);
+      this.renderFloatingTexts(ctx);
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    renderBackdrop(ctx) {
+      // Rich dark navy blending with deep research-facility emerald green
+      const grad = ctx.createRadialGradient(
+        this.viewWidth * 0.5,
+        this.viewHeight * 0.45,
+        Math.min(this.viewWidth, this.viewHeight) * 0.08,
+        this.viewWidth * 0.5,
+        this.viewHeight * 0.5,
+        Math.max(this.viewWidth, this.viewHeight) * 0.82
+      );
+      grad.addColorStop(0, "#0a2a2d");
+      grad.addColorStop(0.42, "#071d26");
+      grad.addColorStop(0.75, "#051220");
+      grad.addColorStop(1, "#030912");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, this.viewWidth, this.viewHeight);
+
+      // Drifting deep-green & teal facility haze pools
+      for (const c of this.mistClouds) {
+        const cx = c.x * this.viewWidth;
+        const cy = c.y * this.viewHeight + Math.sin(this.elapsed * 0.35 + c.phase) * 28;
+        const radius = c.rx * Math.max(this.viewWidth, this.viewHeight);
+        const mg = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+        mg.addColorStop(0, c.hue);
+        mg.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = mg;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Ambient distant signal motes
+      for (const s of this.stars) {
+        ctx.globalAlpha = s.alpha * (0.72 + 0.28 * Math.sin(this.elapsed * 1.4 + s.x * 20));
+        ctx.fillStyle = s.tint;
+        ctx.beginPath();
+        ctx.arc(s.x * this.viewWidth, s.y * this.viewHeight, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    renderArenaGrid(ctx) {
+      const left = ARENA_MARGIN;
+      const top = ARENA_MARGIN + 14;
+      const width = WORLD_WIDTH - ARENA_MARGIN * 2;
+      const height = WORLD_HEIGHT - ARENA_MARGIN * 2 - 14;
+
+      // Dark navy + deep green facility floor gradient
+      const floorGrad = ctx.createLinearGradient(left, top, left + width, top + height);
+      floorGrad.addColorStop(0, "rgba(6, 26, 36, 0.72)");
+      floorGrad.addColorStop(0.5, "rgba(6, 34, 30, 0.68)");
+      floorGrad.addColorStop(1, "rgba(5, 22, 34, 0.76)");
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(left, top, width, height);
+
+      // Subtle watermark blueprint stamp in center floor
+      ctx.save();
+      ctx.fillStyle = "rgba(56, 242, 255, 0.04)";
+      ctx.font = '800 84px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("G0650", WORLD_WIDTH * 0.5, WORLD_HEIGHT * 0.5 + 8);
+      ctx.font = '600 13px "Cascadia Code", Consolas, monospace';
+      ctx.fillStyle = "rgba(255, 209, 102, 0.07)";
+      const lvl = LEVELS[this.levelIndex];
+      ctx.fillText(`COORDINATE RESEARCH FACILITY // ${lvl.code} · ${lvl.name.toUpperCase()}`, WORLD_WIDTH * 0.5, WORLD_HEIGHT * 0.5 + 62);
+      ctx.restore();
+
+      // Secondary fine sub-grid (visible blueprint feel)
+      const subStep = 40;
+      ctx.strokeStyle = "rgba(46, 230, 166, 0.07)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = left; x <= left + width; x += subStep) {
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, top + height);
+      }
+      for (let y = top; y <= top + height; y += subStep) {
+        ctx.moveTo(left, y);
+        ctx.lineTo(left + width, y);
+      }
+      ctx.stroke();
+
+      // Primary glowing cyan coordinate grid
+      const step = 80;
+      ctx.strokeStyle = "rgba(56, 242, 255, 0.19)";
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      for (let x = left; x <= left + width; x += step) {
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, top + height);
+      }
+      for (let y = top; y <= top + height; y += step) {
+        ctx.moveTo(left, y);
+        ctx.lineTo(left + width, y);
+      }
+      ctx.stroke();
+
+      // Luminous cyan intersection crosshair markers
+      const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 2.1);
+      ctx.strokeStyle = `rgba(56, 242, 255, ${0.28 + pulse * 0.16})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let x = left + step; x < left + width; x += step) {
+        for (let y = top + step; y < top + height; y += step) {
+          ctx.moveTo(x - 4, y);
+          ctx.lineTo(x + 4, y);
+          ctx.moveTo(x, y - 4);
+          ctx.lineTo(x, y + 4);
+        }
+      }
+      ctx.stroke();
+
+      // Coordinate axis labels
+      ctx.fillStyle = "rgba(56, 242, 255, 0.65)";
+      ctx.font = '700 10px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      let col = 0;
+      for (let x = left + step * 0.5; x < left + width; x += step) {
+        ctx.fillText(String.fromCharCode(65 + (col % 26)), x, top - 5);
+        col += 1;
+      }
+
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      let row = 1;
+      for (let y = top + step * 0.5; y < top + height; y += step) {
+        ctx.fillText(String(row).padStart(2, "0"), left - 8, y);
+        row += 1;
+      }
+
+      // Facility perimeter bulkhead glow frame
+      ctx.save();
+      ctx.shadowColor = "rgba(56, 242, 255, 0.45)";
+      ctx.shadowBlur = 10;
+      ctx.strokeStyle = "rgba(56, 242, 255, 0.56)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(left, top, width, height);
+      ctx.restore();
+
+      // Flickering amber/cyan bulkhead status LEDs along top & bottom edges
+      for (let i = 1; i <= 5; i += 1) {
+        const lx = left + (width * i) / 6;
+        const flicker = Math.sin(this.elapsed * (3 + i * 0.7) + i * 2) > -0.35;
+        ctx.fillStyle = flicker ? (i % 2 === 0 ? "#ffd166" : "#38f2ff") : "rgba(255,255,255,0.1)";
+        ctx.beginPath();
+        ctx.arc(lx, top - 1, 2.4, 0, Math.PI * 2);
+        ctx.arc(lx, top + height + 1, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Golden/cyan tactical corner brackets
+      const bLen = 26;
+      ctx.strokeStyle = "#38f2ff";
+      ctx.lineWidth = 3.2;
+      const corners = [
+        [left, top, 1, 1],
+        [left + width, top, -1, 1],
+        [left, top + height, 1, -1],
+        [left + width, top + height, -1, -1],
+      ];
+      ctx.beginPath();
+      for (const [cx, cy, dx, dy] of corners) {
+        ctx.moveTo(cx + dx * bLen, cy);
+        ctx.lineTo(cx, cy);
+        ctx.lineTo(cx, cy + dy * bLen);
+      }
+      ctx.stroke();
+    }
+
+    renderCoolantSpills(ctx) {
+      for (const sp of this.spills) {
+        ctx.save();
+        ctx.translate(sp.x, sp.y);
+        ctx.rotate(sp.angle);
+        const pulse = 0.85 + 0.15 * Math.sin(this.elapsed * 1.6 + sp.x * 0.02);
+        const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, sp.rx);
+        grad.addColorStop(0, `rgba(46, 230, 166, ${0.18 * pulse})`);
+        grad.addColorStop(0.65, `rgba(12, 92, 78, ${0.12 * pulse})`);
+        grad.addColorStop(1, "rgba(10, 45, 39, 0)");
+        ctx.fillStyle = grad;
+        ctx.scale(1, sp.ry / sp.rx);
+        ctx.beginPath();
+        ctx.arc(0, 0, sp.rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    renderRadarSweep(ctx) {
+      const cx = WORLD_WIDTH * 0.5;
+      const cy = WORLD_HEIGHT * 0.5;
+      const radius = 520;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(ARENA_MARGIN, ARENA_MARGIN + 14, WORLD_WIDTH - ARENA_MARGIN * 2, WORLD_HEIGHT - ARENA_MARGIN * 2 - 14);
+      ctx.clip();
+
+      // Concentric glowing cyan range rings
+      ctx.strokeStyle = "rgba(56, 242, 255, 0.09)";
+      ctx.lineWidth = 1.2;
+      for (const r of [120, 240, 360]) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Rotating radar sweep wedge
+      ctx.translate(cx, cy);
+      ctx.rotate(this.radarAngle);
+      const wedge = ctx.createLinearGradient(0, 0, radius, -95);
+      wedge.addColorStop(0, "rgba(56, 242, 255, 0.14)");
+      wedge.addColorStop(0.55, "rgba(46, 230, 166, 0.05)");
+      wedge.addColorStop(1, "rgba(56, 242, 255, 0)");
+      ctx.fillStyle = wedge;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, radius, -0.34, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(56, 242, 255, 0.34)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(radius, 0);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    renderTargetVector(ctx) {
+      if (!this.player || !this.state.is(GAME_STATES.PLAYING)) return;
+
+      let target = null;
+      let color = "rgba(255, 209, 102, 0.45)";
+
+      if (this.gate.open) {
+        target = this.gate;
+        color = "rgba(56, 242, 255, 0.56)";
+      } else {
+        let bestDist = Infinity;
+        for (const b of this.beacons) {
+          if (b.collected) continue;
+          const d = Math.hypot(b.x - this.player.x, b.y - this.player.y);
+          if (d < bestDist) {
+            bestDist = d;
+            target = b;
+          }
+        }
+      }
+
+      if (!target) return;
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([7, 9]);
+      ctx.lineDashOffset = -this.elapsed * 36;
+      ctx.beginPath();
+      ctx.moveTo(this.player.x, this.player.y);
+      ctx.lineTo(target.x, target.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    renderGate(ctx) {
+      const g = this.gate;
+      if (!g) return;
+      const pulse = Math.sin(g.pulse) * 0.5 + 0.5;
+      const primary = g.open ? "#38f2ff" : "rgba(140, 183, 184, 0.48)";
+      const accent = g.open ? "#ffd166" : "rgba(56, 242, 255, 0.25)";
+
+      ctx.save();
+      ctx.translate(g.x, g.y);
+
+      if (g.open) {
+        const glow = ctx.createRadialGradient(0, 0, g.radius * 0.2, 0, 0, g.radius * 2.15);
+        glow.addColorStop(0, "rgba(56, 242, 255, 0.36)");
+        glow.addColorStop(0.55, "rgba(255, 209, 102, 0.16)");
+        glow.addColorStop(1, "rgba(56, 242, 255, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, g.radius * 2.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Outer dashed cyan airlock ring
+      ctx.save();
+      ctx.rotate(this.elapsed * (g.open ? 0.95 : 0.2));
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = g.open ? 3 : 2;
+      ctx.setLineDash(g.open ? [14, 8] : [6, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, g.radius + pulse * 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Counter-rotating golden lock ring
+      ctx.save();
+      ctx.rotate(-this.elapsed * (g.open ? 1.4 : 0.3));
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([8, 12]);
+      ctx.beginPath();
+      ctx.arc(0, 0, g.radius * 0.84, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Inner airlock core
+      ctx.fillStyle = g.open ? "rgba(10, 48, 52, 0.52)" : "rgba(7, 24, 32, 0.72)";
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, g.radius * 0.66, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = g.open ? "#ffd166" : "#8cb7b8";
+      ctx.font = '700 10px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(g.open ? "EXIT" : "LOCK", 0, 0);
+
+      ctx.restore();
+    }
+
+    renderObstacles(ctx) {
+      for (const obs of this.obstacles) {
+        ctx.save();
+        ctx.translate(obs.x, obs.y);
+
+        // Soft floor shadow
+        ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+        ctx.beginPath();
+        ctx.arc(4, 6, obs.radius + 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dark research facility pylon body
+        const grad = ctx.createRadialGradient(-obs.radius * 0.3, -obs.radius * 0.3, 4, 0, 0, obs.radius);
+        grad.addColorStop(0, "#1c4044");
+        grad.addColorStop(0.65, "#0d252b");
+        grad.addColorStop(1, "#061318");
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = "rgba(56, 242, 255, 0.45)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, obs.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Subtle golden hazard chevron arcs
+        ctx.strokeStyle = "rgba(255, 209, 102, 0.4)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 7]);
+        ctx.beginPath();
+        ctx.arc(0, 0, obs.radius * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Central glowing cyan indicator
+        ctx.fillStyle = "rgba(56, 242, 255, 0.75)";
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+    }
+
+    renderBeacons(ctx) {
+      for (const b of this.beacons) {
+        if (b.collected) continue;
+        const wave = (b.pulse % (Math.PI * 2)) / (Math.PI * 2);
+
+        ctx.save();
+        ctx.translate(b.x, b.y);
+
+        // Expanding golden clue sonar ring
+        ctx.strokeStyle = `rgba(255, 209, 102, ${Math.max(0, 0.72 * (1 - wave))})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius + wave * 32, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Warm golden halo
+        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, b.radius * 2.4);
+        glow.addColorStop(0, "rgba(255, 224, 128, 0.56)");
+        glow.addColorStop(0.45, "rgba(255, 196, 61, 0.2)");
+        glow.addColorStop(1, "rgba(255, 209, 102, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Orbiting tiny golden dust motes
+        for (let i = 0; i < 3; i += 1) {
+          const oa = this.elapsed * 2.1 + i * ((Math.PI * 2) / 3) + b.pulse * 0.2;
+          const ox = Math.cos(oa) * (b.radius + 7);
+          const oy = Math.sin(oa) * (b.radius + 7);
+          ctx.fillStyle = "#fff1b8";
+          ctx.beginPath();
+          ctx.arc(ox, oy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Rotating outer cyan reticle ring
+        ctx.save();
+        ctx.rotate(-this.elapsed * 1.1);
+        ctx.strokeStyle = "rgba(56, 242, 255, 0.58)";
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius + 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Rotating golden clue core (octagram star)
+        ctx.save();
+        ctx.rotate(this.elapsed * 1.5);
+        ctx.fillStyle = "#ffd166";
+        ctx.strokeStyle = "#fff8dc";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i += 1) {
+          const a = (Math.PI * 2 * i) / 8;
+          const r = i % 2 === 0 ? 12.5 : 5.6;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Clue tag
+        ctx.fillStyle = "rgba(255, 232, 163, 0.96)";
+        ctx.font = '700 10px "Cascadia Code", Consolas, monospace';
+        ctx.textAlign = "center";
+        ctx.fillText(b.code, 0, b.radius + 16);
+
+        ctx.restore();
+      }
+    }
+
+    renderBeams(ctx) {
+      for (const beam of this.beams) {
+        const dx = Math.cos(beam.currentAngle) * beam.length;
+        const dy = Math.sin(beam.currentAngle) * beam.length;
+
+        ctx.save();
+        // Outer glow beam
+        ctx.strokeStyle = "rgba(255, 93, 115, 0.28)";
+        ctx.lineWidth = 14;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(beam.cx - dx, beam.cy - dy);
+        ctx.lineTo(beam.cx + dx, beam.cy + dy);
+        ctx.stroke();
+
+        // Core laser
+        ctx.strokeStyle = "#ff5d73";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(beam.cx - dx, beam.cy - dy);
+        ctx.lineTo(beam.cx + dx, beam.cy + dy);
+        ctx.stroke();
+
+        // White hot center
+        ctx.strokeStyle = "#ffe5ea";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(beam.cx - dx, beam.cy - dy);
+        ctx.lineTo(beam.cx + dx, beam.cy + dy);
+        ctx.stroke();
+
+        // Emitter hub
+        ctx.fillStyle = "#190c14";
+        ctx.strokeStyle = "#ff5d73";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(beam.cx, beam.cy, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    renderMines(ctx) {
+      for (const m of this.mines) {
+        const pulse = Math.sin(m.phase) * 0.5 + 0.5;
+        ctx.save();
+        ctx.translate(m.x, m.y);
+
+        // Danger aura
+        ctx.fillStyle = `rgba(255, 93, 115, ${0.12 + pulse * 0.14})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, m.radius + 9 + pulse * 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Spikes
+        ctx.strokeStyle = "#ff5d73";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i += 1) {
+          const a = (Math.PI * 2 * i) / 8 + this.elapsed * 0.5;
+          ctx.moveTo(Math.cos(a) * (m.radius - 3), Math.sin(a) * (m.radius - 3));
+          ctx.lineTo(Math.cos(a) * (m.radius + 6), Math.sin(a) * (m.radius + 6));
+        }
+        ctx.stroke();
+
+        // Body
+        ctx.fillStyle = "#2b1019";
+        ctx.strokeStyle = "#ff5d73";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, m.radius * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Blinking core
+        ctx.fillStyle = pulse > 0.5 ? "#ffb3be" : "#ff5d73";
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+    }
+
+    renderPatrols(ctx) {
+      for (const p of this.patrols) {
+        // Track guideline
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 93, 115, 0.14)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 8]);
+        ctx.beginPath();
+        ctx.moveTo(p.x1, p.y1);
+        ctx.lineTo(p.x2, p.y2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Drone unit
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(this.elapsed * 2.4);
+
+        const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, p.radius * 1.9);
+        glow.addColorStop(0, "rgba(255, 93, 115, 0.35)");
+        glow.addColorStop(1, "rgba(255, 93, 115, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#ff5d73";
+        ctx.strokeStyle = "#ffd6dc";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i += 1) {
+          const a = (Math.PI * 2 * i) / 6;
+          const r = i % 2 === 0 ? p.radius : p.radius * 0.68;
+          if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+      }
+    }
+
+    renderPlayer(ctx) {
+      const p = this.player;
+      if (!p) return;
+
+      // Invulnerability flicker after damage
+      if (p.invulnTimer > 0 && p.dashTimer <= 0 && Math.floor(p.invulnTimer * 14) % 2 === 0) {
+        return;
+      }
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+
+      // Dash cooldown ring (golden charge indicator)
+      if (p.dashCooldown > 0) {
+        const readyRatio = 1 - p.dashCooldown / 1.05;
+        ctx.strokeStyle = "rgba(255, 209, 102, 0.65)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius + 9, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * readyRatio);
+        ctx.stroke();
+      }
+
+      // Soft glowing cyan locator halo (shifts gold during dash)
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, p.radius * 2.4);
+      glow.addColorStop(0, p.dashTimer > 0 ? "rgba(255, 209, 102, 0.55)" : "rgba(56, 242, 255, 0.45)");
+      glow.addColorStop(1, "rgba(56, 242, 255, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.radius * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Scout craft hull
+      ctx.rotate(p.angle);
+      ctx.fillStyle = p.dashTimer > 0 ? "#ffd166" : "#38f2ff";
+      ctx.strokeStyle = "#f2fbff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(19, 0);
+      ctx.lineTo(-12, -12);
+      ctx.lineTo(-6, 0);
+      ctx.lineTo(-12, 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Cockpit highlight
+      ctx.fillStyle = "#04161c";
+      ctx.beginPath();
+      ctx.arc(3, 0, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    renderAfterimages(ctx) {
+      for (const g of this.afterimages) {
+        const alpha = clamp(g.life / g.maxLife, 0, 1) * 0.42;
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        ctx.rotate(g.angle);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#38f2ff";
+        ctx.beginPath();
+        ctx.moveTo(19, 0);
+        ctx.lineTo(-12, -12);
+        ctx.lineTo(-6, 0);
+        ctx.lineTo(-12, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    renderFacilityMotes(ctx) {
+      for (const m of this.motes) {
+        ctx.globalAlpha = m.alpha * (0.6 + 0.4 * Math.sin(m.phase));
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    renderWisps(ctx) {
+      for (const w of this.wisps) {
+        if (w.trail.length < 2) continue;
+        const alpha = clamp(w.life / w.maxLife, 0, 1);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 209, 102, ${alpha * 0.88})`;
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        w.trail.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.stroke();
+
+        const head = w.trail[w.trail.length - 1];
+        ctx.fillStyle = "#fff8dc";
+        ctx.beginPath();
+        ctx.arc(head.x, head.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    renderRings(ctx) {
+      for (const r of this.rings) {
+        const t = 1 - r.life / r.maxLife;
+        const ease = 1 - Math.pow(1 - t, 3);
+        const radius = r.startR + (r.endR - r.startR) * ease;
+        ctx.save();
+        ctx.globalAlpha = clamp((1 - t) * 0.85, 0, 1);
+        ctx.strokeStyle = r.color;
+        ctx.lineWidth = r.lineWidth * (1 - t * 0.55);
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    renderParticles(ctx) {
+      for (const pt of this.particles) {
+        const alpha = clamp(pt.life / pt.maxLife, 0, 1);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size * alpha, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    renderFloatingTexts(ctx) {
+      ctx.font = '700 13px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const ft of this.floatingTexts) {
+        const alpha = clamp(ft.life / ft.maxLife, 0, 1);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+   * 8. Bootstrap on DOM Ready
+   * ------------------------------------------------------------------------ */
+  window.addEventListener("DOMContentLoaded", () => {
+    window.FinalCoordinatesApp = new FinalCoordinatesGame();
+  });
+})();

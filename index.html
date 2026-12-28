@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#060d18">
+  <title>Final Coordinates-G0650</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="game-shell" aria-label="Final Coordinates-G0650 Game Container">
+    <canvas id="game-canvas" aria-label="Final Coordinates-G0650 Game Canvas"></canvas>
+
+    <!-- Compact Top-Right Utility Controls -->
+    <div id="utility-bar" aria-label="Game controls">
+      <button id="btn-mute" class="icon-btn" type="button" title="Toggle Audio (M)" aria-label="Toggle Audio" aria-pressed="false">
+        <span id="mute-label">SFX ON</span>
+      </button>
+      <button id="btn-pause" class="icon-btn hidden" type="button" title="Pause / Resume (P)" aria-label="Pause Game">
+        <span id="pause-label">PAUSE</span>
+      </button>
+    </div>
+
+    <!-- Compact Live HUD (visible during PLAYING) -->
+    <header id="hud" class="hidden" aria-live="polite">
+      <div class="hud-group">
+        <div class="hud-pill hud-pill-cyan">
+          <span class="hud-label">SECTOR</span>
+          <span id="hud-sector" class="hud-value">01/03</span>
+        </div>
+        <div class="hud-pill hud-pill-gold">
+          <span class="clue-dot" aria-hidden="true"></span>
+          <span class="hud-label">CLUES</span>
+          <span id="hud-beacons" class="hud-value gold-text">0/3</span>
+        </div>
+        <div class="hud-pill hud-pill-cyan">
+          <span class="hud-label">HULL</span>
+          <span id="hud-hull" class="hud-pips" aria-label="Hull integrity">
+            <span class="pip"></span>
+            <span class="pip"></span>
+            <span class="pip"></span>
+          </span>
+        </div>
+      </div>
+      <div class="hud-group hud-group-right">
+        <div class="hud-pill">
+          <span class="hud-label">SCORE</span>
+          <span id="hud-score" class="hud-value">0000</span>
+        </div>
+        <div class="hud-pill">
+          <span class="hud-label">TIME</span>
+          <span id="hud-time" class="hud-value">00:00</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Non-blocking Facility Log Toast (appears on golden clue pickup) -->
+    <div id="clue-toast" class="clue-toast hidden" role="status" aria-live="polite">
+      <span class="clue-toast-tag" id="clue-toast-tag">LOG G-01</span>
+      <span class="clue-toast-text" id="clue-toast-text">Coordinate drift recorded.</span>
+    </div>
+
+    <!-- Pause Banner (sub-flag inside PLAYING state) -->
+    <div id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="panel panel-compact">
+        <p class="eyebrow">SECTOR HOLD // G0650</p>
+        <h2 id="pause-title" class="panel-title">NAVIGATION PAUSED</h2>
+        <div class="action-row">
+          <button id="btn-resume" class="btn btn-primary" type="button">RESUME</button>
+          <button id="btn-pause-menu" class="btn btn-ghost" type="button">MAIN MENU</button>
+        </div>
+        <p class="hint">Press <kbd>P</kbd> or <kbd>Esc</kbd> to resume</p>
+      </div>
+    </div>
+
+    <!-- State: MENU -->
+    <section id="overlay-menu" class="overlay" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+      <div class="panel">
+        <p class="eyebrow">INCIDENT ARCHIVE // RESEARCH FACILITY G0650</p>
+        <h1 id="menu-title" class="game-title">
+          FINAL<br>
+          <span>COORDINATES</span>
+          <small class="title-code">-G0650</small>
+        </h1>
+        <p class="panel-copy">
+          After a containment accident inside Coordinate Research Facility G0650, recover the golden clue logs across three breached wings, follow the cyan markers, and unlock the extraction airlock.
+        </p>
+
+        <div class="meta-strip">
+          <div class="meta-item">
+            <span class="meta-label">BEST SCORE</span>
+            <span id="menu-best-score" class="meta-value gold-text">0000</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">FACILITY WINGS</span>
+            <span id="menu-sector-count" class="meta-value cyan-text">03</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">STATE</span>
+            <span class="meta-value state-badge">MENU</span>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button id="btn-start" class="btn btn-primary" type="button">ENTER FACILITY</button>
+        </div>
+
+        <div class="controls-grid" aria-label="Controls">
+          <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
+          <span><kbd>Space</kbd> / <kbd>Shift</kbd> Pulse Dash</span>
+          <span><kbd>Mouse</kbd> / <kbd>Touch</kbd> Drag Steer</span>
+          <span><kbd>P</kbd> Pause &nbsp; <kbd>M</kbd> Audio</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- State: LEVEL_COMPLETE -->
+    <section id="overlay-level-complete" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="lc-title">
+      <div class="panel panel-clue">
+        <p class="eyebrow accent-ok">GOLDEN CLUES DECODED // AIRLOCK UNSEALED</p>
+        <h2 id="lc-title" class="panel-title">SECTOR <span id="lc-sector-num">01</span> CLEARED</h2>
+        <p id="lc-subtitle" class="panel-copy">Incident coordinates reconstructed. Advancing deeper into Facility G0650.</p>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">SECTOR TIME</span>
+            <span id="lc-time" class="stat-value">00:00</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">TIME BONUS</span>
+            <span id="lc-bonus" class="stat-value">+0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">TOTAL SCORE</span>
+            <span id="lc-score" class="stat-value">0000</span>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button id="btn-next-level" class="btn btn-primary" type="button">NEXT SECTOR</button>
+          <button id="btn-lc-menu" class="btn btn-ghost" type="button">MENU</button>
+        </div>
+        <p class="hint">Press <kbd>Enter</kbd> or <kbd>Space</kbd> to advance</p>
+      </div>
+    </section>
+
+    <!-- State: GAME_OVER -->
+    <section id="overlay-game-over" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="go-title">
+      <div class="panel panel-danger">
+        <p class="eyebrow accent-danger">CONTAINMENT BREACH // LINK LOST</p>
+        <h2 id="go-title" class="panel-title">SIGNAL SEVERED</h2>
+        <p id="go-subtitle" class="panel-copy">Probe G0650 lost power inside the damaged research wing before extraction.</p>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">SECTOR</span>
+            <span id="go-sector" class="stat-value">01/03</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">SCORE</span>
+            <span id="go-score" class="stat-value">0000</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">BEST</span>
+            <span id="go-best" class="stat-value">0000</span>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button id="btn-retry-level" class="btn btn-primary" type="button">RETRY SECTOR</button>
+          <button id="btn-restart-all" class="btn btn-ghost" type="button">NEW RUN</button>
+        </div>
+        <p class="hint">Press <kbd>Enter</kbd> or <kbd>Space</kbd> to retry</p>
+      </div>
+    </section>
+
+    <!-- State: VICTORY -->
+    <section id="overlay-victory" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="vic-title">
+      <div class="panel panel-victory">
+        <p class="eyebrow accent-gold">ALL GOLDEN CLUES RECOVERED // G0650 SOLVED</p>
+        <h2 id="vic-title" class="panel-title">FINAL COORDINATES REACHED</h2>
+        <p class="panel-copy">The accident logs are complete. Facility G0650's final coordinates are locked and transmitted safely.</p>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">FINAL SCORE</span>
+            <span id="vic-score" class="stat-value">0000</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">TOTAL TIME</span>
+            <span id="vic-time" class="stat-value">00:00</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">BEST SCORE</span>
+            <span id="vic-best" class="stat-value">0000</span>
+          </div>
+        </div>
+
+        <div class="action-row">
+          <button id="btn-play-again" class="btn btn-primary" type="button">PLAY AGAIN</button>
+          <button id="btn-vic-menu" class="btn btn-ghost" type="button">MENU</button>
+        </div>
+        <p class="hint">Press <kbd>Enter</kbd> or <kbd>Space</kbd> to replay</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
