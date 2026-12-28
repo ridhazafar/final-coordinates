@@ -1377,13 +1377,15 @@
         this.menuPingTimer -= dt;
         if (this.menuPingTimer <= 0) {
           this.menuPingTimer = 0.55 + Math.random() * 0.45;
-          const col = 1 + Math.floor(Math.random() * 14);
-          const row = 1 + Math.floor(Math.random() * 7);
+          const col = Math.floor(Math.random() * 8);
+          const row = Math.floor(Math.random() * 8);
+          const gridW = WORLD_WIDTH - ARENA_MARGIN * 2;
+          const gridH = WORLD_HEIGHT - ARENA_MARGIN * 2 - 14;
           const isGold = Math.random() > 0.62;
           this.menuPings.push({
-            x: ARENA_MARGIN + col * 80,
-            y: ARENA_MARGIN + 14 + row * 80,
-            label: `${String.fromCharCode(64 + col)}-${String(row).padStart(2, "0")}`,
+            x: ARENA_MARGIN + (col + 0.5) * (gridW / 8),
+            y: ARENA_MARGIN + 14 + (row + 0.5) * (gridH / 8),
+            label: `${String.fromCharCode(65 + col)}${row + 1}`,
             color: isGold ? "#ffd166" : "#38f2ff",
             life: 2.2,
             maxLife: 2.2,
@@ -1586,31 +1588,49 @@
       ctx.fillText(`COORDINATE RESEARCH FACILITY // ${lvl.code} · ${lvl.name.toUpperCase()}`, WORLD_WIDTH * 0.5, WORLD_HEIGHT * 0.5 + 62);
       ctx.restore();
 
-      // Secondary fine sub-grid (visible blueprint feel)
-      const subStep = 40;
-      ctx.strokeStyle = "rgba(46, 230, 166, 0.07)";
+      // Exact 8x8 top-down coordinate grid (Columns A-H, Rows 1-8)
+      const cols = 8;
+      const rows = 8;
+      const cellW = width / cols;
+      const cellH = height / rows;
+
+      // Subtle checkerboard tint for top-down spatial clarity
+      ctx.fillStyle = "rgba(56, 242, 255, 0.024)";
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          if ((r + c) % 2 === 0) {
+            ctx.fillRect(left + c * cellW, top + r * cellH, cellW, cellH);
+          }
+        }
+      }
+
+      // Secondary fine sub-grid (half-cell blueprint guides)
+      ctx.strokeStyle = "rgba(46, 230, 166, 0.065)";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      for (let x = left; x <= left + width; x += subStep) {
-        ctx.moveTo(x, top);
-        ctx.lineTo(x, top + height);
+      for (let c = 0; c < cols; c += 1) {
+        const mx = left + c * cellW + cellW * 0.5;
+        ctx.moveTo(mx, top);
+        ctx.lineTo(mx, top + height);
       }
-      for (let y = top; y <= top + height; y += subStep) {
-        ctx.moveTo(left, y);
-        ctx.lineTo(left + width, y);
+      for (let r = 0; r < rows; r += 1) {
+        const my = top + r * cellH + cellH * 0.5;
+        ctx.moveTo(left, my);
+        ctx.lineTo(left + width, my);
       }
       ctx.stroke();
 
-      // Primary glowing cyan coordinate grid
-      const step = 80;
-      ctx.strokeStyle = "rgba(56, 242, 255, 0.19)";
-      ctx.lineWidth = 1.25;
+      // Primary glowing cyan 8x8 grid lines
+      ctx.strokeStyle = "rgba(56, 242, 255, 0.34)";
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      for (let x = left; x <= left + width; x += step) {
+      for (let c = 0; c <= cols; c += 1) {
+        const x = left + c * cellW;
         ctx.moveTo(x, top);
         ctx.lineTo(x, top + height);
       }
-      for (let y = top; y <= top + height; y += step) {
+      for (let r = 0; r <= rows; r += 1) {
+        const y = top + r * cellH;
         ctx.moveTo(left, y);
         ctx.lineTo(left + width, y);
       }
@@ -1618,36 +1638,55 @@
 
       // Luminous cyan intersection crosshair markers
       const pulse = 0.5 + 0.5 * Math.sin(this.elapsed * 2.1);
-      ctx.strokeStyle = `rgba(56, 242, 255, ${0.28 + pulse * 0.16})`;
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = `rgba(56, 242, 255, ${0.42 + pulse * 0.22})`;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      for (let x = left + step; x < left + width; x += step) {
-        for (let y = top + step; y < top + height; y += step) {
-          ctx.moveTo(x - 4, y);
-          ctx.lineTo(x + 4, y);
-          ctx.moveTo(x, y - 4);
-          ctx.lineTo(x, y + 4);
+      for (let c = 1; c < cols; c += 1) {
+        const x = left + c * cellW;
+        for (let r = 1; r < rows; r += 1) {
+          const y = top + r * cellH;
+          ctx.moveTo(x - 5, y);
+          ctx.lineTo(x + 5, y);
+          ctx.moveTo(x, y - 5);
+          ctx.lineTo(x, y + 5);
         }
       }
       ctx.stroke();
 
-      // Coordinate axis labels
-      ctx.fillStyle = "rgba(56, 242, 255, 0.65)";
-      ctx.font = '700 10px "Cascadia Code", Consolas, monospace';
-      ctx.textAlign = "center";
-      ctx.textBaseline = "bottom";
-      let col = 0;
-      for (let x = left + step * 0.5; x < left + width; x += step) {
-        ctx.fillText(String.fromCharCode(65 + (col % 26)), x, top - 5);
-        col += 1;
+      // Subtle per-cell coordinate watermark (A1 .. H8)
+      ctx.fillStyle = "rgba(56, 242, 255, 0.16)";
+      ctx.font = '600 10px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      for (let r = 0; r < rows; r += 1) {
+        for (let c = 0; c < cols; c += 1) {
+          const tag = `${String.fromCharCode(65 + c)}${r + 1}`;
+          ctx.fillText(tag, left + c * cellW + 6, top + r * cellH + 5);
+        }
       }
 
-      ctx.textAlign = "right";
+      // Clear Column Labels (A-H) along top & bottom edges
+      ctx.fillStyle = "rgba(56, 242, 255, 0.9)";
+      ctx.font = '700 13px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign = "center";
+      for (let c = 0; c < cols; c += 1) {
+        const label = String.fromCharCode(65 + c);
+        const cx = left + c * cellW + cellW * 0.5;
+        ctx.textBaseline = "bottom";
+        ctx.fillText(label, cx, top - 8);
+        ctx.textBaseline = "top";
+        ctx.fillText(label, cx, top + height + 8);
+      }
+
+      // Clear Row Labels (1-8) along left & right edges
       ctx.textBaseline = "middle";
-      let row = 1;
-      for (let y = top + step * 0.5; y < top + height; y += step) {
-        ctx.fillText(String(row).padStart(2, "0"), left - 8, y);
-        row += 1;
+      for (let r = 0; r < rows; r += 1) {
+        const label = String(r + 1);
+        const ry = top + r * cellH + cellH * 0.5;
+        ctx.textAlign = "right";
+        ctx.fillText(label, left - 12, ry);
+        ctx.textAlign = "left";
+        ctx.fillText(label, left + width + 12, ry);
       }
 
       // Facility perimeter bulkhead glow frame
