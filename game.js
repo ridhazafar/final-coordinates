@@ -40,6 +40,132 @@
   });
 
   /* ------------------------------------------------------------------------
+   * 1b. Coordinate System Module (Exact 8x8 Grid: Columns A-H, Rows 1-8)
+   * ------------------------------------------------------------------------ */
+  const GRID_COLS = 8;
+  const GRID_ROWS = 8;
+  const COLUMN_LETTERS = Object.freeze(["A", "B", "C", "D", "E", "F", "G", "H"]);
+
+  const CoordinateSystem = Object.freeze({
+    COLS: GRID_COLS,
+    ROWS: GRID_ROWS,
+    COLUMNS: COLUMN_LETTERS,
+
+    isValidCell(col, row) {
+      return (
+        Number.isInteger(col) &&
+        Number.isInteger(row) &&
+        col >= 0 &&
+        col < GRID_COLS &&
+        row >= 0 &&
+        row < GRID_ROWS
+      );
+    },
+
+    isValidLabel(label) {
+      if (typeof label !== "string") return false;
+      return /^[A-Ha-h][1-8]$/.test(label.trim());
+    },
+
+    clampCell(col, row) {
+      return {
+        col: clamp(Math.floor(col), 0, GRID_COLS - 1),
+        row: clamp(Math.floor(row), 0, GRID_ROWS - 1),
+      };
+    },
+
+    parse(label) {
+      if (!CoordinateSystem.isValidLabel(label)) return null;
+      const clean = label.trim().toUpperCase();
+      const col = clean.charCodeAt(0) - 65;
+      const row = Number.parseInt(clean[1], 10) - 1;
+      return { col, row, columnLetter: clean[0], rowNumber: row + 1, label: clean };
+    },
+
+    toLabel(col, row) {
+      if (!CoordinateSystem.isValidCell(col, row)) return null;
+      return `${COLUMN_LETTERS[col]}${row + 1}`;
+    },
+
+    toIndex(coord) {
+      if (typeof coord === "string") {
+        const parsed = CoordinateSystem.parse(coord);
+        return parsed ? { col: parsed.col, row: parsed.row } : null;
+      }
+      if (coord && CoordinateSystem.isValidCell(coord.col, coord.row)) {
+        return { col: coord.col, row: coord.row };
+      }
+      return null;
+    },
+
+    gridToWorld(col, row, metrics) {
+      const safe = CoordinateSystem.clampCell(col, row);
+      return {
+        x: metrics.left + (safe.col + 0.5) * metrics.cellW,
+        y: metrics.top + (safe.row + 0.5) * metrics.cellH,
+      };
+    },
+
+    worldToGrid(x, y, metrics) {
+      const rawCol = Math.floor((x - metrics.left) / metrics.cellW);
+      const rawRow = Math.floor((y - metrics.top) / metrics.cellH);
+      const inBounds = CoordinateSystem.isValidCell(rawCol, rawRow);
+      const safe = CoordinateSystem.clampCell(rawCol, rawRow);
+      return {
+        col: safe.col,
+        row: safe.row,
+        columnLetter: COLUMN_LETTERS[safe.col],
+        rowNumber: safe.row + 1,
+        label: CoordinateSystem.toLabel(safe.col, safe.row),
+        inBounds,
+      };
+    },
+
+    identify(x, y, metrics) {
+      return CoordinateSystem.worldToGrid(x, y, metrics);
+    },
+
+    getNeighbors(col, row) {
+      const dirs = [
+        { name: "N", dc: 0, dr: -1 },
+        { name: "S", dc: 0, dr: 1 },
+        { name: "E", dc: 1, dr: 0 },
+        { name: "W", dc: -1, dr: 0 },
+      ];
+      return dirs
+        .map((d) => ({ name: d.name, col: col + d.dc, row: row + d.dr }))
+        .filter((n) => CoordinateSystem.isValidCell(n.col, n.row))
+        .map((n) => ({ ...n, label: CoordinateSystem.toLabel(n.col, n.row) }));
+    },
+
+    diff(from, to) {
+      const a = CoordinateSystem.toIndex(from);
+      const b = CoordinateSystem.toIndex(to);
+      if (!a || !b) return null;
+      const dCol = b.col - a.col;
+      const dRow = b.row - a.row;
+      const manhattan = Math.abs(dCol) + Math.abs(dRow);
+      const chebyshev = Math.max(Math.abs(dCol), Math.abs(dRow));
+      const euclidean = Math.hypot(dCol, dRow);
+      const ns = dRow < 0 ? "N" : dRow > 0 ? "S" : "";
+      const ew = dCol > 0 ? "E" : dCol < 0 ? "W" : "";
+      return {
+        dCol,
+        dRow,
+        manhattan,
+        chebyshev,
+        euclidean,
+        direction: `${ns}${ew}` || "HERE",
+      };
+    },
+
+    distance(from, to) {
+      const result = CoordinateSystem.diff(from, to);
+      return result ? result.manhattan : null;
+    },
+  });
+
+  /* ------------------------------------------------------------------------
    * 2. Facility Wing Definitions (Accident Coordinate Research Facility)
    * ------------------------------------------------------------------------ */
   const LEVELS = Object.freeze([
@@ -907,25 +1033,16 @@
     }
 
     cellToWorld(col, row) {
-      const g = this.getGridMetrics();
-      const c = clamp(col, 0, g.cols - 1);
-      const r = clamp(row, 0, g.rows - 1);
-      return {
-        x: g.left + (c + 0.5) * g.cellW,
-        y: g.top + (r + 0.5) * g.cellH,
-      };
+      return CoordinateSystem.gridToWorld(col, row, this.getGridMetrics());
     }
 
     worldToCell(x, y) {
-      const g = this.getGridMetrics();
-      return {
-        col: clamp(Math.floor((x - g.left) / g.cellW), 0, g.cols - 1),
-        row: clamp(Math.floor((y - g.top) / g.cellH), 0, g.rows - 1),
-      };
+      const found = CoordinateSystem.worldToGrid(x, y, this.getGridMetrics());
+      return { col: found.col, row: found.row };
     }
 
     cellLabel(col, row) {
-      return `${String.fromCharCode(65 + clamp(col, 0, 7))}${clamp(row, 0, 7) + 1}`;
+      return CoordinateSystem.toLabel(col, row) || "--";
     }
 
     loadLevel(index, keepPreview) {
@@ -2451,6 +2568,7 @@
    * 8. Bootstrap on DOM Ready
    * ------------------------------------------------------------------------ */
   window.addEventListener("DOMContentLoaded", () => {
+    window.FinalCoordinatesGrid = CoordinateSystem;
     window.FinalCoordinatesApp = new FinalCoordinatesGame();
   });
 })();
