@@ -334,7 +334,8 @@
       id: 3,
       code: "G0650-C",
       name: "Core Vault",
-      parTime: 36,
+      parTime: 120,
+      timeLimit: 120,
       playerStart: { x: 125, y: 360 },
       gate: { x: 1145, y: 360, radius: 44 },
       beacons: [
