@@ -2678,6 +2678,19 @@
         const dy = Math.sin(beam.currentAngle) * beam.length;
 
         ctx.save();
+        // Sweep direction warning arc (telegraphs rotation)
+        const dir = beam.angularSpeed >= 0 ? 1 : -1;
+        ctx.strokeStyle = "rgba(255, 209, 102, 0.32)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(beam.cx, beam.cy, beam.length * 0.85, beam.currentAngle, beam.currentAngle + dir * 0.45, dir < 0);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(beam.cx, beam.cy, beam.length * 0.85, beam.currentAngle + Math.PI, beam.currentAngle + Math.PI + dir * 0.45, dir < 0);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
         // Outer glow beam
         ctx.strokeStyle = "rgba(255, 93, 115, 0.28)";
         ctx.lineWidth = 14;
@@ -2759,15 +2772,23 @@
 
     renderPatrols(ctx) {
       for (const p of this.patrols) {
-        // Track guideline
+        // Track guideline (shows predictable patrol route)
         ctx.save();
-        ctx.strokeStyle = "rgba(255, 93, 115, 0.14)";
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([5, 8]);
+        ctx.strokeStyle = "rgba(255, 93, 115, 0.28)";
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([6, 7]);
         ctx.beginPath();
         ctx.moveTo(p.x1, p.y1);
         ctx.lineTo(p.x2, p.y2);
         ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Track endpoint anchor markers
+        ctx.fillStyle = "rgba(255, 209, 102, 0.72)";
+        ctx.beginPath();
+        ctx.arc(p.x1, p.y1, 3.8, 0, Math.PI * 2);
+        ctx.arc(p.x2, p.y2, 3.8, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
 
         // Drone unit
